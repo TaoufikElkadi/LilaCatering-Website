@@ -5,6 +5,12 @@ import { sendMail, OFFICE_EMAIL } from '@/lib/mailer';
 import { buildAllDayEventICS } from '@/lib/ics';
 import { formatEuro } from '@/lib/pricing';
 import { startTransaction, isSignhostConfigured } from '@/lib/signhost';
+import { escapeHtml, rateLimit } from '@/lib/security';
+
+// Test-mode payments can be "paid" by anyone on Mollie's test checkout, so they
+// must never create real bookings/contracts in production. Set
+// MOLLIE_ALLOW_TEST_PAYMENTS=true only on environments used for testing.
+const ALLOW_TEST = process.env.MOLLIE_ALLOW_TEST_PAYMENTS === 'true' || process.env.NODE_ENV !== 'production';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,13 +22,24 @@ export async function POST(request: NextRequest) {
 
     const form = await request.formData();
     const id = form.get('id') as string | null;
-    if (!id) return NextResponse.json({ ok: true });
+    if (!id || !/^tr_[A-Za-z0-9]{5,40}$/.test(id)) return NextResponse.json({ ok: true });
 
+    // Never trust the posted body: re-fetch the payment from Mollie.
     const mollie = createMollieClient({ apiKey });
     const payment = await mollie.payments.get(id);
     if (payment.status !== PaymentStatus.paid) return NextResponse.json({ ok: true });
+    if (payment.mode !== 'live' && !ALLOW_TEST) {
+      console.warn('[webhook] ignoring test-mode payment in production:', payment.id);
+      return NextResponse.json({ ok: true });
+    }
 
     const m = (payment.metadata ?? {}) as Record<string, unknown>;
+    if (m.kind !== 'reservation') return NextResponse.json({ ok: true });
+    // The paid amount must be the deposit we asked for.
+    if (Math.abs(Number(payment.amount?.value) - Number(m.deposit ?? NaN)) > 0.005) {
+      console.warn('[webhook] amount/deposit mismatch, ignoring:', payment.id);
+      return NextResponse.json({ ok: true });
+    }
     const eventDate = String(m.eventDate ?? '');
     const eventStart = String(m.eventStart ?? '');
     const eventEnd = String(m.eventEnd ?? '');
@@ -40,16 +57,6 @@ export async function POST(request: NextRequest) {
     const summary = String(m.summary ?? '');
     const signhostTransactionId = String(m.signhostTransactionId ?? '');
     if (!eventDate) return NextResponse.json({ ok: true });
-
-    // Kick off the contract signing: payment is in, so email the customer the
-    // Signhost contract. Best-effort — never break the confirmation flow.
-    if (signhostTransactionId && isSignhostConfigured()) {
-      try {
-        await startTransaction(signhostTransactionId);
-      } catch (e) {
-        console.error('[webhook] signhost start failed:', e);
-      }
-    }
 
     // Deterministic UID → repeated webhook calls won't create duplicate events.
     const uid = `lila-reservation-${payment.id}`;
@@ -75,19 +82,29 @@ export async function POST(request: NextRequest) {
         .filter(Boolean)
         .join('\n');
 
+      const ics = buildAllDayEventICS({
+        uid,
+        date: eventDate,
+        summary: `GERESERVEERD — ${name}${eventType ? ` (${eventType})` : ''} · ${guestCount}p`,
+        description,
+        organizer: { name: 'Lila Catering', email: OFFICE_EMAIL },
+      });
+      // Idempotency gate: the deterministic uid already exists on a replay, so
+      // nothing below (contract, emails) runs twice. Other failures throw, and
+      // the 500 makes Mollie retry later.
+      const written = await createBookingObject(uid, ics);
+      if (written === 'exists') return NextResponse.json({ ok: true });
+    } else if (!(await rateLimit('webhook:processed', payment.id, 1, 365 * 86400))) {
+      return NextResponse.json({ ok: true }); // no calendar: best-effort once-only guard
+    }
+
+    // Kick off the contract signing: payment is in, so email the customer the
+    // Signhost contract. Best-effort — never break the confirmation flow.
+    if (signhostTransactionId && isSignhostConfigured()) {
       try {
-        const ics = buildAllDayEventICS({
-          uid,
-          date: eventDate,
-          summary: `GERESERVEERD — ${name}${eventType ? ` (${eventType})` : ''} · ${guestCount}p`,
-          description,
-          organizer: { name: 'Lila Catering', email: OFFICE_EMAIL },
-        });
-        await createBookingObject(uid, ics);
+        await startTransaction(signhostTransactionId);
       } catch (e) {
-        // Likely a duplicate (webhook retried) — treat as already processed.
-        console.warn('[webhook] calendar write skipped (likely duplicate):', e);
-        return NextResponse.json({ ok: true });
+        console.error('[webhook] signhost start failed:', e);
       }
     }
 
@@ -98,10 +115,10 @@ export async function POST(request: NextRequest) {
         </div>
         <div style="background:#f7f3ec;padding:30px;color:#1f1f1f;">
           <h2 style="margin-top:0;">Reservering bevestigd</h2>
-          <p>Beste ${name},</p>
-          <p>Bedankt! Uw datum <strong>${eventDate}</strong> is gereserveerd en uw aanbetaling van
+          <p>Beste ${escapeHtml(name)},</p>
+          <p>Bedankt! Uw datum <strong>${escapeHtml(eventDate)}</strong> is gereserveerd en uw aanbetaling van
           <strong>${formatEuro(deposit)}</strong> is ontvangen.</p>
-          <p>Geschat totaal: ${formatEuro(totalPrice)} · ${guestCount} gasten${eventType ? ` · ${eventType}` : ''}.</p>
+          <p>Geschat totaal: ${formatEuro(totalPrice)} · ${guestCount} gasten${eventType ? ` · ${escapeHtml(eventType)}` : ''}.</p>
           <p>We nemen binnenkort contact met u op om alle details af te stemmen.</p>
         </div>
       </div>`;
@@ -115,8 +132,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('[payments/webhook]', err);
-    // Return 200 so Mollie doesn't hammer retries on our parsing errors;
-    // genuine retryable failures are logged for follow-up.
-    return NextResponse.json({ ok: true });
+    // 500 → Mollie retries (calendar/network hiccups). Replays are safe: the
+    // calendar write above is the idempotency gate.
+    return NextResponse.json({ error: 'webhook_failed' }, { status: 500 });
   }
 }

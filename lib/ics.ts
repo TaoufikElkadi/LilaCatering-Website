@@ -3,10 +3,27 @@
 
 function escapeText(value: string): string {
   return value
+    .replace(/\r/g, '')
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
     .replace(/\r?\n/g, '\\n');
+}
+
+/** Quoted parameter value (e.g. CN): no quotes, control chars or line breaks allowed. */
+function paramValue(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return `"${value.replace(/[\u0000-\u001f\u007f"]/g, ' ').trim().slice(0, 120)}"`;
+}
+
+/** mailto: target — only plain address characters survive (no CRLF/param injection). */
+function mailto(email: string): string {
+  return `mailto:${email.replace(/[^A-Za-z0-9._%+\-@]/g, '')}`;
+}
+
+function assertIsoDate(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error('ics: invalid date');
+  return value;
 }
 
 function toUTCStamp(date: Date): string {
@@ -64,7 +81,7 @@ export function buildTimedEventICS(input: TimedEventInput): string {
   const now = new Date();
   const lines = [
     'BEGIN:VEVENT',
-    `UID:${input.uid}`,
+    `UID:${input.uid.replace(/[^A-Za-z0-9@._-]/g, '')}`,
     `DTSTAMP:${toUTCStamp(now)}`,
     `DTSTART:${toUTCStamp(input.start)}`,
     `DTEND:${toUTCStamp(input.end)}`,
@@ -72,12 +89,12 @@ export function buildTimedEventICS(input: TimedEventInput): string {
     ...(input.description ? [`DESCRIPTION:${escapeText(input.description)}`] : []),
     ...(input.location ? [`LOCATION:${escapeText(input.location)}`] : []),
     ...(input.organizer
-      ? [`ORGANIZER;CN=${escapeText(input.organizer.name)}:mailto:${input.organizer.email}`]
+      ? [`ORGANIZER;CN=${paramValue(input.organizer.name)}:${mailto(input.organizer.email)}`]
       : []),
     ...(input.attendee
       ? [
-          `ATTENDEE;CN=${escapeText(input.attendee.name)};ROLE=REQ-PARTICIPANT;` +
-            `PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${input.attendee.email}`,
+          `ATTENDEE;CN=${paramValue(input.attendee.name)};ROLE=REQ-PARTICIPANT;` +
+            `PARTSTAT=NEEDS-ACTION;RSVP=TRUE:${mailto(input.attendee.email)}`,
         ]
       : []),
     'STATUS:CONFIRMED',
@@ -96,6 +113,7 @@ export interface AllDayEventInput {
 }
 
 export function buildAllDayEventICS(input: AllDayEventInput): string {
+  assertIsoDate(input.date);
   const now = new Date();
   // DTEND for an all-day event is the day AFTER (non-inclusive).
   const next = new Date(`${input.date}T12:00:00Z`);
@@ -105,14 +123,14 @@ export function buildAllDayEventICS(input: AllDayEventInput): string {
 
   const lines = [
     'BEGIN:VEVENT',
-    `UID:${input.uid}`,
+    `UID:${input.uid.replace(/[^A-Za-z0-9@._-]/g, '')}`,
     `DTSTAMP:${toUTCStamp(now)}`,
     `DTSTART;VALUE=DATE:${toDateStamp(input.date)}`,
     `DTEND;VALUE=DATE:${toDateStamp(endDate)}`,
     `SUMMARY:${escapeText(input.summary)}`,
     ...(input.description ? [`DESCRIPTION:${escapeText(input.description)}`] : []),
     ...(input.organizer
-      ? [`ORGANIZER;CN=${escapeText(input.organizer.name)}:mailto:${input.organizer.email}`]
+      ? [`ORGANIZER;CN=${paramValue(input.organizer.name)}:${mailto(input.organizer.email)}`]
       : []),
     'TRANSP:TRANSPARENT',
     'STATUS:CONFIRMED',

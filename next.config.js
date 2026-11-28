@@ -19,6 +19,24 @@ const nextConfig = {
   // Production optimizations
   poweredByHeader: false,
 
+  // Security headers on every response.
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          // No framing (clickjacking on checkout/booking/admin), no plugins, no <base> hijack.
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+        ],
+      },
+    ];
+  },
+
   // Experimental features disabled - optimizeCss was causing CSS loading issues
   // experimental: {
   //   optimizeCss: true,

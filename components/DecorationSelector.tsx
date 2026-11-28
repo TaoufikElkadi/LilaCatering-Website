@@ -6,11 +6,14 @@ import Image from 'next/image';
 import { Check, ArrowRight } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { StepHeader, StarSeal } from './MenuDecor';
+import type { DecorationId, DecorationPrice } from '@/lib/decoration';
+import type { PublicPrices } from '@/lib/price-config';
+import { formatPriceText, type Lang } from '@/utils/translations';
+import { usePrices } from './PricesProvider';
 
-export type DecorationCollectionId =
-  | 'classic' | 'basic' | 'grace' | 'flower' | 'bohemian' | 'hermes'
-  | 'royal' | 'beldi' | 'ballroom' | 'gisprkuid' | 'mosaic' | 'lghrib'
-  | 'red' | 'royalblue' | 'royalgreen' | 'blue' | 'pink' | 'black';
+export type { DecorationPrice };
+
+export type DecorationCollectionId = DecorationId;
 
 export type DecorationCategoryId = 'klassiek' | 'royal' | 'kleurrijk';
 
@@ -35,44 +38,17 @@ const CATEGORY_OF: Record<DecorationCollectionId, DecorationCategoryId> = DECORA
   {} as Record<DecorationCollectionId, DecorationCategoryId>
 );
 
-// Price per table. A number is euros per table; 'included' = no extra charge;
-// 'onrequest' = day price / quoted by the office.
-export type DecorationPrice = number | 'included' | 'onrequest';
-export const DECORATION_PRICING: Record<DecorationCollectionId, DecorationPrice> = {
-  // Klassiek & Elegant
-  classic: 'included',
-  basic: 'included',
-  grace: 'included',
-  flower: 65,
-  bohemian: 45,
-  hermes: 95,
-  // Royal & Goud
-  royal: 'onrequest',
-  beldi: 55,
-  ballroom: 25,
-  gisprkuid: 45,
-  mosaic: 45,
-  lghrib: 85,
-  // Kleurrijk
-  red: 'included',
-  royalblue: 25,
-  royalgreen: 'included',
-  blue: 25,
-  pink: 'included',
-  black: 'onrequest',
-};
-
-/** Localized price label for a collection, e.g. "€65 per tafel" / "Inbegrepen". */
-export function decorationPriceLabel(id: DecorationCollectionId, t: (k: string) => string): string {
-  const price = DECORATION_PRICING[id];
+/** Localized price label for a collection, e.g. "€65 per tafel" / "Inbegrepen" (live prices). */
+export function decorationPriceLabel(
+  id: DecorationCollectionId,
+  t: (k: string) => string,
+  prices: Pick<PublicPrices, 'decorationPerTable'>,
+  lang: Lang
+): string {
+  const price = prices.decorationPerTable[id] ?? 'onrequest';
   if (price === 'included') return t('menuBuilder.decoration.priceIncluded');
   if (price === 'onrequest') return t('menuBuilder.decoration.priceOnRequest');
-  return `€${price} ${t('menuBuilder.decoration.perTable')}`;
-}
-
-/** Decoration is priced per table and finalized by the office, so no line-item total here. */
-export function decorationFeeFor(_selection: DecorationSelection): number {
-  return 0;
+  return `${formatPriceText(lang, price)} ${t('menuBuilder.decoration.perTable')}`;
 }
 
 /** A collection must be chosen before proceeding. */
@@ -86,7 +62,8 @@ interface DecorationSelectorProps {
 }
 
 function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const prices = usePrices();
   const complete = isDecorationComplete(selection);
 
   // Start on the category of the current selection, else the first category.
@@ -196,7 +173,7 @@ function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
                       )}
                       {/* Price per table */}
                       <span className="absolute bottom-0 right-0 bg-[#1f1f1f]/85 text-white text-[11px] sm:text-xs font-light tracking-[0.06em] px-3.5 py-2">
-                        {decorationPriceLabel(id, t)}
+                        {decorationPriceLabel(id, t, prices, lang)}
                       </span>
                     </div>
 

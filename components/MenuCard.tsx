@@ -7,7 +7,8 @@ import Image from 'next/image';
 import DietaryIcons from './DietaryIcons';
 import { ArrowRight, AlertCircle, Users, Info, Leaf, Plus, Check } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
-import { formatEuro } from '@/lib/pricing';
+import { formatEuro, withLivePrice } from '@/lib/pricing';
+import { usePrices } from './PricesProvider';
 
 // Shared warm beige/cream blur-up placeholder (tiny 10px JPEG) for smooth loading.
 const BLUR_DATA_URL =
@@ -33,9 +34,11 @@ interface MenuCardProps {
   disabled?: boolean;
 }
 
-const MenuCard = memo(function MenuCard({ item, isSelected, onSelect, disabled = false }: MenuCardProps) {
+const MenuCard = memo(function MenuCard({ item: baseItem, isSelected, onSelect, disabled = false }: MenuCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const { t, lang } = useLanguage();
+  // Live surcharge from the price store (menuData's value is only the default).
+  const item = withLivePrice(baseItem, usePrices());
 
   // Price display derived from the pricing shape.
   const priceDisplay = item.included

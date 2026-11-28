@@ -5,17 +5,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Coffee, Cookie, Check } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import {
-  COFFEE_LUXE_PER_GUEST,
-  COOKIES_LUXE_PER_GUEST,
-  TABLE_EXTRA_PRICES,
-  TABLE_EXTRA_IDS,
-  TEA_SHOW_FEES,
-  TEA_SHOW_IDS,
-  KOEKJES_BUFFET_FEE,
   formatEuro,
+  tableExtraIds,
+  teaShowIds,
   type TableExtraId,
   type TeaShowId,
 } from '@/lib/pricing';
+import { usePrices } from './PricesProvider';
 import { StepHeader, StarSeal } from './MenuDecor';
 
 interface ServiceSelectorProps {
@@ -44,6 +40,7 @@ function ServiceSelector({
   onTeaShowChange,
 }: ServiceSelectorProps) {
   const { t } = useLanguage();
+  const prices = usePrices();
 
   const includedKeys = ['included1', 'included2', 'included3', 'included4', 'included5'];
 
@@ -56,7 +53,7 @@ function ServiceSelector({
       toggle: onCoffeeLuxeToggle,
       standardDesc: t('menuBuilder.extras.coffeeStandardDesc'),
       luxeDesc: t('menuBuilder.extras.coffeeLuxeDesc'),
-      price: COFFEE_LUXE_PER_GUEST,
+      price: prices.coffeeLuxePerGuest,
     },
     {
       key: 'cookies',
@@ -66,7 +63,7 @@ function ServiceSelector({
       toggle: onCookiesLuxeToggle,
       standardDesc: t('menuBuilder.extras.cookiesStandardDesc'),
       luxeDesc: t('menuBuilder.extras.cookiesLuxeDesc'),
-      price: COOKIES_LUXE_PER_GUEST,
+      price: prices.cookiesLuxePerGuest,
     },
   ];
 
@@ -167,7 +164,7 @@ function ServiceSelector({
       <div className="max-w-3xl mx-auto">
         <SectionHeading label={t('menuBuilder.extras.tableExtrasLabel')} />
         <div className="border-[1.5px] border-[#e0d3b8] divide-y divide-[#ece2cf] bg-white/40">
-          {TABLE_EXTRA_IDS.map((id) => {
+          {tableExtraIds(prices).map((id) => {
             const active = tableExtras.includes(id);
             return (
               <ToggleRow
@@ -177,7 +174,7 @@ function ServiceSelector({
                 label={t(`menuBuilder.extras.items.${id}`)}
                 right={
                   <>
-                    +{formatEuro(TABLE_EXTRA_PRICES[id])}{' '}
+                    +{formatEuro(prices.tableExtras[id])}{' '}
                     <span className="text-[#bcae96]">{t('menuBuilder.extras.perGuest')}</span>
                   </>
                 }
@@ -195,7 +192,7 @@ function ServiceSelector({
             active={cookieBuffet}
             onClick={() => onCookieBuffetToggle(!cookieBuffet)}
             label={t('menuBuilder.extras.cookieBuffetName')}
-            right={<>+{formatEuro(KOEKJES_BUFFET_FEE)}</>}
+            right={<>+{formatEuro(prices.cookieBuffetFee)}</>}
           />
         </div>
       </div>
@@ -204,9 +201,9 @@ function ServiceSelector({
       <div className="max-w-3xl mx-auto">
         <SectionHeading label={t('menuBuilder.extras.teaShowLabel')} />
         <div className="border-[1.5px] border-[#e0d3b8] divide-y divide-[#ece2cf] bg-white/40">
-          {TEA_SHOW_IDS.map((id) => {
+          {teaShowIds(prices).map((id) => {
             const active = teaShow === id;
-            const fee = TEA_SHOW_FEES[id];
+            const fee = prices.teaShows[id];
             return (
               <ToggleRow
                 key={id}

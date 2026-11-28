@@ -4,17 +4,25 @@ import { useState } from 'react';
 import { CalendarCheck, CreditCard, Check } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { formatEuro } from '@/lib/pricing';
-import { getDepositAmount } from '@/lib/booking';
-import { applyDiscount, type AppliedDiscount } from '@/lib/discount';
 import AppointmentScheduler from './AppointmentScheduler';
+import { usePriceText } from './PricesProvider';
 
-type DecorationStyle =
-  | 'classic' | 'basic' | 'grace' | 'flower' | 'bohemian' | 'hermes'
-  | 'royal' | 'beldi' | 'ballroom' | 'gisprkuid' | 'mosaic' | 'lghrib'
-  | 'red' | 'royalblue' | 'royalgreen' | 'blue' | 'pink' | 'black';
+/** A discount code the server accepted for a given total (codes never reach the browser). */
+interface AppliedDiscount {
+  code: string;
+  discountAmount: number;
+  discountedTotal: number;
+  /** Deposit on the discounted total, as the server computed it. */
+  deposit: number;
+  /** The undiscounted total this was computed for; stale once the total changes. */
+  forTotal: number;
+}
 
 interface Props {
+  /** Server-computed total (POST /api/quote). */
   totalPrice: number;
+  /** Server-computed deposit on that total. */
+  deposit: number;
   eventDate: string;
   eventType: string;
   guestCount: number;
@@ -22,12 +30,8 @@ interface Props {
   eventEnd?: string;
   foodTime?: string;
   offerteSummary: string;
-  /** Structured booking used to generate the Signhost contract. */
-  contractData?: {
-    menu: { hapjes: string[]; voorgerecht: string[]; hoofdgerecht: string[]; nagerecht: string[] };
-    decoration: DecorationStyle | null;
-    venue?: string;
-  };
+  /** The builder selection; the server recomputes the total from this. */
+  quoteSelection: unknown;
   /** Set when the customer just returned from a successful/attempted payment. */
   paid?: { status?: string; deposit?: number } | null;
 }
@@ -38,6 +42,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function BookingActions({
   totalPrice,
+  deposit: baseDeposit,
   eventDate,
   eventType,
   guestCount,
@@ -45,10 +50,11 @@ export default function BookingActions({
   eventEnd,
   foodTime,
   offerteSummary,
-  contractData,
+  quoteSelection,
   paid,
 }: Props) {
   const { t, lang } = useLanguage();
+  const pt = usePriceText();
   const [mode, setMode] = useState<'choose' | 'reserve' | 'appointment'>('choose');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -60,22 +66,47 @@ export default function BookingActions({
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [status, setStatus] = useState<'idle' | 'submitting' | 'error' | 'unavailable'>('idle');
 
-  // Discount code (validated again server-side before charging).
+  // Discount code: validated by the server (POST /api/quote) — the codes never
+  // ship to the browser — and re-applied server-side again before charging.
   const [discountCode, setDiscountCode] = useState('');
-  const [applied, setApplied] = useState<AppliedDiscount | null>(null);
+  const [appliedRaw, setApplied] = useState<AppliedDiscount | null>(null);
   const [discountError, setDiscountError] = useState(false);
+  const [checkingCode, setCheckingCode] = useState(false);
+  // A discount computed for another total (the selection changed) no longer applies.
+  const applied = appliedRaw && appliedRaw.forTotal === totalPrice ? appliedRaw : null;
 
   const effectiveTotal = applied ? applied.discountedTotal : totalPrice;
-  const deposit = getDepositAmount(effectiveTotal);
+  const deposit = applied ? applied.deposit : baseDeposit;
 
-  const applyCode = () => {
-    const result = applyDiscount(totalPrice, discountCode);
-    if (result) {
-      setApplied(result);
-      setDiscountError(false);
-    } else {
+  const applyCode = async () => {
+    const code = discountCode.trim();
+    if (!code || checkingCode) return;
+    setCheckingCode(true);
+    try {
+      const res = await fetch('/api/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selection: quoteSelection, discountCode: code }),
+      });
+      const data = res.ok ? await res.json() : null;
+      if (data?.discount) {
+        setApplied({
+          code: data.discount.code,
+          discountAmount: data.discount.amount,
+          discountedTotal: data.discount.discountedTotal,
+          deposit: data.deposit,
+          forTotal: data.total,
+        });
+        setDiscountError(false);
+      } else {
+        setApplied(null);
+        setDiscountError(true);
+      }
+    } catch {
       setApplied(null);
       setDiscountError(true);
+    } finally {
+      setCheckingCode(false);
     }
   };
 
@@ -99,7 +130,9 @@ export default function BookingActions({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          totalPrice,
+          selection: quoteSelection,
+          // Preview only: the server recomputes the real total from `selection`.
+          clientTotal: totalPrice,
           eventDate,
           eventType,
           guestCount,
@@ -117,7 +150,6 @@ export default function BookingActions({
             postcode: postcode.trim(),
             city: city.trim(),
           },
-          contract: contractData,
           termsAccepted,
           summary: offerteSummary,
           lang,
@@ -244,7 +276,7 @@ export default function BookingActions({
             <h4 className="text-lg font-serif text-[#1f1f1f] mb-1.5">{t('menuBuilder.booking.reserve.title')}</h4>
             <p className="text-[13px] text-[#6c655b] leading-relaxed">{t('menuBuilder.booking.reserve.desc')}</p>
             <p className="mt-3 text-[11px] uppercase tracking-[0.18em] text-[#a8824a]">
-              {t('menuBuilder.booking.reserve.depositNote')} · {formatEuro(deposit)}
+              {pt('menuBuilder.booking.reserve.depositNote')} · {formatEuro(deposit)}
             </p>
           </button>
 
@@ -268,7 +300,7 @@ export default function BookingActions({
             ← {t('menuBuilder.booking.back')}
           </button>
           <p className="text-sm text-[#6c655b]">
-            {t('menuBuilder.booking.reserve.depositNote')}: <strong className="text-[#1f1f1f]">{formatEuro(deposit)}</strong>{' '}
+            {pt('menuBuilder.booking.reserve.depositNote')}: <strong className="text-[#1f1f1f]">{formatEuro(deposit)}</strong>{' '}
             ({t('menuBuilder.review.estimatedTotal')}:{' '}
             {applied ? (
               <>
@@ -312,7 +344,7 @@ export default function BookingActions({
             <button
               type="button"
               onClick={applyCode}
-              disabled={discountCode.trim() === ''}
+              disabled={discountCode.trim() === '' || checkingCode}
               className="shrink-0 border-[1.5px] border-[#C19A5B] px-4 text-xs uppercase tracking-[0.18em] text-[#a8824a] rounded-[2px] disabled:opacity-40 hover:bg-[#C19A5B]/10 transition-colors"
             >
               {t('menuBuilder.booking.form.discountApply')}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { googleDetails } from '@/lib/places-server';
 
 // Server-side proxy for address/venue autocomplete. Keeps the Google Maps API
 // key secret (never shipped to the browser). Falls back to OpenStreetMap
@@ -31,21 +32,6 @@ async function googleAutocomplete(input: string): Promise<Prediction[]> {
     .filter((s: any) => s.placePrediction)
     .map((s: any) => ({ label: s.placePrediction.text?.text ?? '', placeId: s.placePrediction.placeId }))
     .filter((p: Prediction) => p.label && p.placeId);
-}
-
-async function googleDetails(placeId: string) {
-  const r = await fetch(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
-    headers: { 'X-Goog-Api-Key': KEY as string, 'X-Goog-FieldMask': 'location,addressComponents' },
-  });
-  if (!r.ok) throw new Error(`details ${r.status}`);
-  const d = await r.json();
-  const comps: any[] = d.addressComponents ?? [];
-  const city =
-    comps.find((c) => c.types?.includes('locality'))?.longText ||
-    comps.find((c) => c.types?.includes('postal_town'))?.longText ||
-    comps.find((c) => c.types?.includes('administrative_area_level_2'))?.longText ||
-    '';
-  return { lat: d.location?.latitude, lon: d.location?.longitude, city };
 }
 
 async function photonAutocomplete(input: string): Promise<Prediction[]> {

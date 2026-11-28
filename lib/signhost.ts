@@ -78,7 +78,7 @@ export async function createTransaction(opts: {
 
 /** Upload (or replace) the PDF to be signed. */
 export async function addFile(transactionId: string, fileId: string, pdf: Uint8Array): Promise<void> {
-  const res = await fetch(`${BASE}/transaction/${transactionId}/file/${encodeURIComponent(fileId)}`, {
+  const res = await fetch(`${BASE}/transaction/${encodeURIComponent(transactionId)}/file/${encodeURIComponent(fileId)}`, {
     method: 'PUT',
     headers: authHeaders({ 'Content-Type': 'application/pdf' }),
     body: Buffer.from(pdf),
@@ -88,7 +88,7 @@ export async function addFile(transactionId: string, fileId: string, pdf: Uint8A
 
 /** Start the transaction — triggers Signhost to email the first signer. */
 export async function startTransaction(transactionId: string): Promise<void> {
-  const res = await fetch(`${BASE}/transaction/${transactionId}/start`, {
+  const res = await fetch(`${BASE}/transaction/${encodeURIComponent(transactionId)}/start`, {
     method: 'PUT',
     headers: authHeaders(),
   });
@@ -96,18 +96,18 @@ export async function startTransaction(transactionId: string): Promise<void> {
 }
 
 export async function getTransaction(transactionId: string): Promise<SignhostTransaction> {
-  const res = await fetch(`${BASE}/transaction/${transactionId}`, { headers: authHeaders() });
+  const res = await fetch(`${BASE}/transaction/${encodeURIComponent(transactionId)}`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`signhost get failed: ${res.status}`);
   return (await res.json()) as SignhostTransaction;
 }
 
 export async function deleteTransaction(transactionId: string): Promise<void> {
-  await fetch(`${BASE}/transaction/${transactionId}`, { method: 'DELETE', headers: authHeaders() });
+  await fetch(`${BASE}/transaction/${encodeURIComponent(transactionId)}`, { method: 'DELETE', headers: authHeaders() });
 }
 
 /** Download the (signed) document from a transaction. */
 export async function downloadFile(transactionId: string, fileId: string): Promise<Buffer> {
-  const res = await fetch(`${BASE}/transaction/${transactionId}/file/${encodeURIComponent(fileId)}`, {
+  const res = await fetch(`${BASE}/transaction/${encodeURIComponent(transactionId)}/file/${encodeURIComponent(fileId)}`, {
     headers: authHeaders(),
   });
   if (!res.ok) throw new Error(`signhost download failed: ${res.status}`);
@@ -116,7 +116,7 @@ export async function downloadFile(transactionId: string, fileId: string): Promi
 
 /** Download the signing receipt PDF for a completed transaction. */
 export async function downloadReceipt(transactionId: string): Promise<Buffer> {
-  const res = await fetch(`${BASE}/file/receipt/${transactionId}`, { headers: authHeaders() });
+  const res = await fetch(`${BASE}/file/receipt/${encodeURIComponent(transactionId)}`, { headers: authHeaders() });
   if (!res.ok) throw new Error(`signhost receipt failed: ${res.status}`);
   return Buffer.from(await res.arrayBuffer());
 }

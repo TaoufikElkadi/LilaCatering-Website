@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createMollieClient } from '@mollie/api-client';
-import { getDepositAmount, todayInZone, OFFICE_TIMEZONE } from '@/lib/booking';
-import { applyDiscount } from '@/lib/discount';
-import { generateContractPdf, buildContractBooking, type ContractBooking } from '@/lib/contractPdf';
+import { todayInZone, OFFICE_TIMEZONE } from '@/lib/booking';
+import { generateContractPdf, buildContractBooking } from '@/lib/contractPdf';
 import { createContractTransaction, isSignhostConfigured } from '@/lib/signhost';
 import { OFFICE_EMAIL } from '@/lib/mailer';
+import { contractMenu } from '@/lib/quote';
+import { priceSelection } from '@/lib/quote-server';
+import { toPublicPrices } from '@/lib/price-config';
+import { cleanLine, cleanText, isValidEmail, isValidPhone, isIsoDate, isHhMm, clientIp, rateLimit, tooManyRequests } from '@/lib/security';
+import { signReturn } from '@/lib/gate';
+import { getBookingCountsByDate, isCalendarConfigured, BOOKING_CAPACITY_PER_DAY } from '@/lib/appleCalendar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,89 +21,125 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'payments_not_configured' }, { status: 503 });
     }
 
+    if (!(await rateLimit('pay:ip', clientIp(request), 10, 3600))) return tooManyRequests();
+
     const body = await request.json();
     const {
-      totalPrice,
+      selection: rawSelection,
+      clientTotal,
       eventDate,
       eventType,
-      guestCount,
       eventStart,
       eventEnd,
       foodTime,
       discountCode,
       customer,
-      contract,
       termsAccepted,
       summary,
       lang,
     } = body as {
-      totalPrice?: number;
+      selection?: unknown;
+      clientTotal?: number;
       eventDate?: string;
       eventType?: string;
-      guestCount?: number;
       eventStart?: string;
       eventEnd?: string;
       foodTime?: string;
       discountCode?: string;
       customer?: { name?: string; firstName?: string; lastName?: string; email?: string; phone?: string; address?: string; postcode?: string; city?: string };
-      contract?: { menu?: ContractBooking['menu']; decoration?: ContractBooking['decoration']; venue?: string };
       termsAccepted?: boolean;
       summary?: string;
       lang?: string;
     };
 
-    const firstName = (customer?.firstName ?? '').trim();
-    const fullName = (customer?.name ?? '').trim();
-    const email = (customer?.email ?? '').trim();
-    const phone = (customer?.phone ?? '').trim();
-    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const firstName = cleanLine(customer?.firstName, 60);
+    const lastName = cleanLine(customer?.lastName, 80);
+    const fullName = cleanLine(customer?.name, 140);
+    const email = String(customer?.email ?? '').trim();
+    const phone = String(customer?.phone ?? '').trim();
+    const address = cleanLine(customer?.address, 120);
+    const postcode = cleanLine(customer?.postcode, 12);
+    const city = cleanLine(customer?.city, 80);
 
     // First name, phone and a valid email are all mandatory.
-    if (!totalPrice || !eventDate || !(firstName || fullName) || !emailValid || !phone) {
+    if (!eventDate || !(firstName || fullName) || !isValidEmail(email) || !isValidPhone(phone)) {
       return NextResponse.json({ error: 'missing_fields' }, { status: 400 });
     }
+    // Event date: a real YYYY-MM-DD, not in the past, within 3 years. Times HH:MM.
+    const today = todayInZone(OFFICE_TIMEZONE);
+    const maxDate = `${Number(today.slice(0, 4)) + 3}${today.slice(4)}`;
+    if (!isIsoDate(eventDate) || eventDate < today || eventDate > maxDate) {
+      return NextResponse.json({ error: 'invalid_date' }, { status: 400 });
+    }
+    for (const t of [eventStart, eventEnd, foodTime]) {
+      if (t && !isHhMm(t)) return NextResponse.json({ error: 'invalid_time' }, { status: 400 });
+    }
+    if (!(await rateLimit('pay:email', email.toLowerCase(), 3, 86400))) return tooManyRequests();
 
-    // Apply the discount SERVER-SIDE — never trust a client-sent amount.
-    const discount = applyDiscount(totalPrice, discountCode);
-    const chargedTotal = discount ? discount.discountedTotal : totalPrice;
-    const deposit = getDepositAmount(chargedTotal);
+    // Refuse dates that are already fully booked.
+    if (isCalendarConfigured()) {
+      const day = new Date(`${eventDate}T12:00:00Z`);
+      const counts = await getBookingCountsByDate(new Date(day.getTime() - 86400000), new Date(day.getTime() + 86400000));
+      if ((counts[eventDate] ?? 0) >= BOOKING_CAPACITY_PER_DAY) {
+        return NextResponse.json({ error: 'date_full' }, { status: 409 });
+      }
+    }
+    const safeEventType = cleanLine(eventType, 80);
+
+    // Recompute the total SERVER-SIDE from the selection with the live prices —
+    // never trust a client-sent amount. The venue is re-resolved here too, so
+    // transport is priced from server-side coordinates, and the discount code is
+    // re-applied against the server's code list (lib/quote-server.ts).
+    const priced = await priceSelection(rawSelection, discountCode);
+    if (!priced.ok) {
+      return NextResponse.json({ error: priced.error }, { status: priced.status });
+    }
+    const { selection: sel, quote, discount, chargedTotal, deposit, prices } = priced;
+    const venue = quote.venue;
+    const totalPrice = quote.total;
+    console.info('[payments/create] server total', { totalPrice, chargedTotal, deposit, discount: discount?.code ?? null });
+    if (typeof clientTotal === 'number' && Math.abs(clientTotal - totalPrice) > 0.5) {
+      console.warn('[payments/create] client total differs from server total', { clientTotal, totalPrice });
+    }
+    const guestCount = sel.guestCount;
+
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
     const locale = lang === 'fr' ? 'fr' : lang === 'en' ? 'en' : 'nl';
-    // While the coming-soon gate is up, the preview cookie may not survive the
-    // Mollie round-trip — so carry the preview token on the return URL. The
-    // middleware consumes it (sets a fresh cookie via a same-site redirect) and
-    // strips it, so the paying customer always lands back on the builder.
+    // While the coming-soon gate is up, the return URL carries `rt` = a server
+    // signature over the payment id (lib/gate.ts), which middleware accepts in
+    // place of the preview cookie. The preview token itself never leaves the server.
     const gateOn = process.env.SITE_COMING_SOON !== 'false';
     const previewToken = process.env.SITE_PREVIEW_TOKEN || '';
-    const previewSuffix = gateOn && previewToken ? `&preview=${encodeURIComponent(previewToken)}` : '';
 
     // Create the Signhost contract transaction now (generate PDF + upload), but
     // DON'T start it — the webhook starts it on payment success. Never block the
     // payment if Signhost is unconfigured or errors.
     let signhostTransactionId = '';
-    if (isSignhostConfigured() && contract) {
+    if (isSignhostConfigured()) {
       try {
         const booking = buildContractBooking({
           customer: {
             firstName,
-            lastName: (customer?.lastName ?? '').trim(),
+            lastName,
             name: fullName || firstName,
             email,
             phone,
-            address: (customer?.address ?? '').trim(),
-            postcode: (customer?.postcode ?? '').trim(),
-            city: (customer?.city ?? '').trim(),
+            address,
+            postcode,
+            city,
           },
           eventDateISO: eventDate!,
           eventStart,
           eventEnd,
           foodTime,
-          guestCount: guestCount ?? 0,
-          venue: contract.venue,
-          menu: contract.menu ?? { hapjes: [], voorgerecht: [], hoofdgerecht: [], nagerecht: [] },
-          decoration: contract.decoration ?? null,
+          guestCount,
+          venue: venue.label || undefined,
+          menu: contractMenu(quote.items),
+          decoration: sel.decoration,
+          decorationCost: quote.decoration,
           total: chargedTotal,
           deposit,
+          prices: toPublicPrices(prices),
           todayISO: todayInZone(OFFICE_TIMEZONE),
         });
         const pdf = await generateContractPdf(booking);
@@ -120,7 +161,7 @@ export async function POST(request: NextRequest) {
     const payment = await mollie.payments.create({
       amount: { currency: 'EUR', value: deposit.toFixed(2) },
       description: `Aanbetaling reservering ${eventDate} — Lila Catering`,
-      redirectUrl: `${baseUrl}/${locale}?paid=1${previewSuffix}`,
+      redirectUrl: `${baseUrl}/${locale}?paid=1`,
       webhookUrl: `${baseUrl}/api/payments/webhook`,
       metadata: {
         kind: 'reservation',
@@ -128,8 +169,8 @@ export async function POST(request: NextRequest) {
         eventStart: eventStart ?? '',
         eventEnd: eventEnd ?? '',
         foodTime: foodTime ?? '',
-        eventType: eventType ?? '',
-        guestCount: guestCount ?? 0,
+        eventType: safeEventType,
+        guestCount,
         totalPrice,
         discountCode: discount ? discount.code : '',
         discountAmount: discount ? discount.discountAmount : 0,
@@ -137,15 +178,15 @@ export async function POST(request: NextRequest) {
         deposit,
         name: fullName || firstName,
         firstName,
-        lastName: (customer?.lastName ?? '').trim(),
+        lastName,
         email,
         phone,
-        address: (customer?.address ?? '').trim(),
-        postcode: (customer?.postcode ?? '').trim(),
-        city: (customer?.city ?? '').trim(),
+        address,
+        postcode,
+        city,
         signhostTransactionId,
         termsAccepted: termsAccepted ? 1 : 0,
-        summary: (summary ?? '').slice(0, 600),
+        summary: cleanText(summary, 600),
       },
     });
 
@@ -158,8 +199,9 @@ export async function POST(request: NextRequest) {
     // so the confirmation resolves the real status without relying on cookies or
     // sessionStorage — both of which can be dropped on the Mollie round-trip.
     try {
+      const rt = gateOn && previewToken ? `&rt=${await signReturn(payment.id, previewToken)}` : '';
       await mollie.payments.update(payment.id, {
-        redirectUrl: `${baseUrl}/${locale}?paid=1&pid=${payment.id}${previewSuffix}`,
+        redirectUrl: `${baseUrl}/${locale}?paid=1&pid=${payment.id}${rt}`,
       });
     } catch (e) {
       console.error('[payments/create] redirectUrl update failed (non-fatal):', e);
@@ -170,6 +212,7 @@ export async function POST(request: NextRequest) {
     const res = NextResponse.json({ checkoutUrl, paymentId: payment.id });
     res.cookies.set('lila-payment', payment.id, {
       httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60,

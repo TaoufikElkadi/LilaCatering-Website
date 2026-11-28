@@ -46,6 +46,8 @@ export default async function RootLayout({
 }) {
   const lang = await getRequestLang();
   const comingSoon = (await headers()).get("x-coming-soon") === "1";
+  // /admin (set by middleware): bare page, no site chrome.
+  const admin = (await headers()).get("x-admin") === "1";
   const site = getSiteUrl();
   const schemaOrg = {
     "@context": "https://schema.org",
@@ -83,7 +85,7 @@ export default async function RootLayout({
           // eslint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaOrg) }}
         />
-        {comingSoon ? (
+        {comingSoon || admin ? (
           children
         ) : (
           <LanguageProvider initialLang={lang}>

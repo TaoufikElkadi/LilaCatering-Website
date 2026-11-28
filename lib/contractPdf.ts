@@ -5,13 +5,18 @@
 // The legal/boilerplate text is reproduced verbatim from the office Word
 // template; only the booking-specific fields are dynamic.
 //
-// MONEY (confirmed):
-//  - BTW: the total is treated as exclusief BTW; the Overeenkomst shows the
-//    excl. total, a 9% BTW line, and the incl.-BTW total.
-//  - Deposit: 10% of the total with a €1000 minimum (see getDepositAmount).
+// MONEY:
+//  - BTW: every price is INCLUSIEF BTW. The total is the final amount; the
+//    Overeenkomst shows it plus the BTW share it contains:
+//    total × vatRate / (1 + vatRate), with vatRate from the live price set.
+//  - Deposit: depositRate of the total with a depositMinimum floor (both from
+//    the live price set, see getDepositAmount in lib/booking.ts).
 
 import 'server-only';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
+import { DEFAULT_PRICES, toPublicPrices, type PublicPrices } from '@/lib/price-config';
+import { getDecorationCost, includedVat, type DecorationCost } from '@/lib/pricing';
+import { getDepositAmount } from '@/lib/booking';
 
 const GOLD = rgb(0.757, 0.604, 0.357); // #C19A5B
 const INK = rgb(0.12, 0.12, 0.12);
@@ -45,8 +50,15 @@ export interface ContractBooking {
   /** Selected dishes per course (already translated names). */
   menu: { hapjes: string[]; voorgerecht: string[]; hoofdgerecht: string[]; nagerecht: string[] };
   decoration: DecorationStyle | null;
-  total: number; // estimated total (see BTW TODO)
-  deposit: number; // 10% of total (see deposit TODO)
+  /** Decoration tables × per-table price (already inside `total`). */
+  decorationCost?: DecorationCost | null;
+  total: number; // final estimated total, INCLUDING BTW
+  deposit: number; // depositRate of total, min depositMinimum
+  /** Fraction, e.g. 0.09. Used to show the BTW contained in `total`. */
+  vatRate: number;
+  /** Fraction, e.g. 0.1. */
+  depositRate: number;
+  depositMinimum: number;
   reservationNumber: string;
   issueDateLabel: string; // e.g. "5 September 2025"
   optionDateLabel?: string; // offer expiry
@@ -232,6 +244,12 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
 
   const fmt = (n: number) =>
     '€ ' + n.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // "€ 1.000,-" for whole euros (as in the office template), else "€ 1.000,50".
+  const fmtWhole = (n: number) =>
+    Number.isInteger(n) ? `€ ${n.toLocaleString('nl-NL')},-` : fmt(n);
+  // 0.09 → "9%", 0.125 → "12,5%".
+  const pct = (rate: number) =>
+    `${(Math.round(rate * 10000) / 100).toLocaleString('nl-NL', { maximumFractionDigits: 2 })}%`;
   const timeRange =
     b.eventStart && b.eventEnd ? ` (${b.eventStart} - ${b.eventEnd})` : '';
 
@@ -307,6 +325,16 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
   if (b.decoration) {
     w.subheading(STYLE_LABEL[b.decoration]);
     w.para(STYLE_DESCRIPTION[b.decoration]);
+    const dc = b.decorationCost;
+    if (dc) {
+      const priceText =
+        dc.perTable === 'included'
+          ? 'Inbegrepen'
+          : dc.perTable === 'onrequest'
+          ? 'Op aanvraag'
+          : `${dc.tables} tafels × ${fmt(dc.perTable)} = ${fmt(dc.fee)} (inbegrepen in de totaalprijs)`;
+      w.row('Prijs:', priceText);
+    }
     w.spacer(4);
   }
 
@@ -362,13 +390,12 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
   w.para(`Dit evenement zal plaatsvinden te: ${b.venue || '—'}`);
   w.para(`op datum ${b.eventDateLabel}`);
   if (b.eventStart && b.eventEnd) w.para(`tijdstip van ${b.eventStart} tot ${b.eventEnd}`);
-  const btw = Math.round(b.total * 0.09 * 100) / 100;
-  const totalIncl = Math.round((b.total + btw) * 100) / 100;
+  const btw = includedVat(b.total, b.vatRate);
   w.para(
-    `Lila zal op de datum van het evenement naar beste vermogen de zaaldecoratie en catering verzorgen voor ${b.guestCount} gasten tegen een totaalprijs van ${fmt(b.total)} (exclusief BTW). BTW 9%: ${fmt(btw)}. Totaalprijs inclusief BTW: ${fmt(totalIncl)}.`
+    `Lila zal op de datum van het evenement naar beste vermogen de zaaldecoratie en catering verzorgen voor ${b.guestCount} gasten tegen een totaalprijs van ${fmt(b.total)} (inclusief BTW). Hierin is ${pct(b.vatRate)} BTW begrepen: ${fmt(btw)}.`
   );
   w.para(
-    `Na ontvangst van een aanbetaling van 10% van het totaalbedrag, met een minimum van € 1.000,- (in dit geval ${fmt(b.deposit)}) zal de datum worden vrijgehouden voor uw evenement. Zonder aanbetaling kunnen wij niet garanderen dat wij beschikbaar zijn op uw evenement.`
+    `Na ontvangst van een aanbetaling van ${pct(b.depositRate)} van het totaalbedrag, met een minimum van ${fmtWhole(b.depositMinimum)} (in dit geval ${fmt(b.deposit)}) zal de datum worden vrijgehouden voor uw evenement. Zonder aanbetaling kunnen wij niet garanderen dat wij beschikbaar zijn op uw evenement.`
   );
   w.para(
     'Het totaalbedrag dient 30 dagen voor aanvang van het evenement in het bezit te zijn van Lila. Indien dit bedrag niet uiterlijk op de vervaldatum is bijgeschreven op de rekening van Lila, wordt de overeenkomst geacht te zijn geannuleerd door contractant, overeenkomstig de annuleringsvoorwaarden.'
@@ -457,8 +484,11 @@ export function buildContractBooking(input: {
   venue?: string;
   menu: ContractBooking['menu'];
   decoration: ContractBooking['decoration'];
+  decorationCost?: DecorationCost | null;
   total: number;
   deposit: number;
+  /** Live prices (VAT + deposit terms). */
+  prices: Pick<PublicPrices, 'vatRate' | 'depositRate' | 'depositMinimum'>;
   todayISO: string; // YYYY-MM-DD (offer issue date)
 }): ContractBooking {
   return {
@@ -471,8 +501,12 @@ export function buildContractBooking(input: {
     venue: input.venue,
     menu: input.menu,
     decoration: input.decoration,
+    decorationCost: input.decorationCost ?? null,
     total: input.total,
     deposit: input.deposit,
+    vatRate: input.prices.vatRate,
+    depositRate: input.prices.depositRate,
+    depositMinimum: input.prices.depositMinimum,
     reservationNumber: buildReservationNumber(input.eventDateISO, 1),
     issueDateLabel: formatDutchDate(input.todayISO, false),
     optionDateLabel: formatDutchDate(addDaysISO(input.todayISO, 7), false),
@@ -482,6 +516,7 @@ export function buildContractBooking(input: {
 /** A realistic sample booking for previewing the contract layout. */
 export function sampleBooking(): ContractBooking {
   const total = 7250;
+  const prices = toPublicPrices(DEFAULT_PRICES);
   return {
     customer: {
       firstName: 'Omar',
@@ -506,8 +541,12 @@ export function sampleBooking(): ContractBooking {
       nagerecht: ['Grand Lila Dessert'],
     },
     decoration: 'classic',
+    decorationCost: getDecorationCost('classic', 200, prices),
     total,
-    deposit: Math.max(1000, Math.round(total * 0.1 * 100) / 100),
+    deposit: getDepositAmount(total, prices),
+    vatRate: prices.vatRate,
+    depositRate: prices.depositRate,
+    depositMinimum: prices.depositMinimum,
     reservationNumber: buildReservationNumber('2026-04-30', 1),
     issueDateLabel: '27 Juni 2026',
     optionDateLabel: '4 Juli 2026',

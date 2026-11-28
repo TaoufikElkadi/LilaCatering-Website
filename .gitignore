@@ -65,3 +65,12 @@ next-env.d.ts
 # Design asset packs dropped in public/ for reference — not used by the site.
 /public/*.zip
 /public/islamic-new-year-pattern-background.jpg
+
+# Design sources and private documents (never publish)
+data/design-sources/
+data/*.ai
+data/*.pdf
+data/*.csv
+
+# local price store (dev fallback when Redis is not configured)
+/.data/

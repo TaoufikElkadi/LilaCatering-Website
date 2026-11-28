@@ -55,7 +55,6 @@ function InstagramGlyph({ className = '' }: { className?: string }) {
 }
 
 export default function Navigation() {
-  const [scrolled, setScrolled] = useState(false);
   // still over the hero video (homepage): the bar stays transparent until then
   const [overVideo, setOverVideo] = useState(true);
   const [hidden, setHidden] = useState(false);
@@ -70,7 +69,6 @@ export default function Navigation() {
     let ticking = false;
     const update = () => {
       const y = window.scrollY;
-      setScrolled(y > 50);
       // the hero's last stretch dissolves into cream, so count the video as
       // passed ~25% of a screen before the section actually ends
       const hero = document.querySelector('[data-hero]');
@@ -155,11 +153,11 @@ export default function Navigation() {
   return (
     <>
       <nav
-        className={`fixed w-full z-50 transition-[transform,opacity,box-shadow,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed w-full z-50 transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           hidden && !mobileMenuOpen
             ? '-translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100'
-        } ${scrolled ? 'shadow-[0_1px_24px_-12px_rgba(63,58,51,0.45)]' : ''}`}
+        }`}
         style={{ backgroundColor: overHero ? 'rgba(232,226,214,0)' : BAR }}
       >
         <div className="relative mx-auto w-full max-w-[1920px] px-4 sm:px-8 lg:px-[8.3%]">
@@ -206,11 +204,18 @@ export default function Navigation() {
               ))}
             </div>
 
-            {/* Centre brand — the calligraphic mark, alone */}
+            {/* Centre brand — the calligraphic mark, alone. Over the home hero the
+                big logo is already on screen (sm and up — phones have no hero
+                logo), so the mark stays tucked away and rises in once the video
+                is scrolled past. `invisible` also takes it out of the tab order. */}
             <Link
               href={basePath}
               aria-label="Lila Catering"
-              className="absolute left-1/2 top-1/2 flex h-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center px-4"
+              className={`absolute left-1/2 top-1/2 flex h-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center px-4 transition-[opacity,transform,visibility] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                overHero
+                  ? 'sm:invisible sm:-translate-y-[35%] sm:scale-90 sm:opacity-0'
+                  : 'visible scale-100 opacity-100'
+              }`}
               onClick={closeMobileMenu}
             >
               {/* Drawn ~32-58px wide; declaring the source's 460px made Next serve
@@ -279,11 +284,6 @@ export default function Navigation() {
           </div>
         </div>
 
-        {/* hairline foot, so the bar reads as a plate over the page once scrolled */}
-        <span
-          className="absolute inset-x-0 bottom-0 h-px transition-opacity duration-500"
-          style={{ backgroundColor: RULE, opacity: scrolled ? 0.55 : 0 }}
-        />
       </nav>
 
       {/* Mobile Menu Overlay */}

@@ -8,6 +8,7 @@ import {
   CONTRACT_FILE_ID,
 } from '@/lib/signhost';
 import { sendMail, OFFICE_EMAIL } from '@/lib/mailer';
+import { rateLimit } from '@/lib/security';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,12 +26,19 @@ export async function POST(request: NextRequest) {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const txn = (body.Transaction ?? body) as { Id?: string };
     const id = txn?.Id;
-    if (!id) return NextResponse.json({ ok: true });
+    // Signhost transaction ids are GUIDs; anything else is not a real postback.
+    if (!id || !/^[0-9a-fA-F-]{36}$/.test(id)) return NextResponse.json({ ok: true });
 
     // Verify against the API (don't trust the unauthenticated postback body).
     const transaction = await getTransaction(id);
     if (transaction.Status !== SIGNHOST_STATUS_SIGNED) {
       return NextResponse.json({ ok: true }); // not fully signed yet — ignore
+    }
+
+    // Send the signed contract only ONCE per transaction (postbacks can be
+    // replayed by anyone who knows the id).
+    if (!(await rateLimit('signhost:mailed', id, 1, 365 * 86400))) {
+      return NextResponse.json({ ok: true });
     }
 
     // Recipients: every signer (customer + office) plus the office mailbox.

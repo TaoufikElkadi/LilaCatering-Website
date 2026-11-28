@@ -1,4 +1,4 @@
-// Server-only email helper (reuses the SMTP env from /api/book-call).
+// Server-only email helper.
 import 'server-only';
 import nodemailer from 'nodemailer';
 

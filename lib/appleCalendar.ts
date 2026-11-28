@@ -177,11 +177,23 @@ export async function getBusyRanges(start: Date, end: Date): Promise<BusyRange[]
 /** Write an iCalendar object to the appointments calendar (office visits). */
 export async function createCalendarObject(uid: string, iCalString: string): Promise<void> {
   const { client, calendar } = await getAppointmentsCalendar();
-  await client.createCalendarObject({
+  const res = await client.createCalendarObject({
     calendar,
     filename: `${uid}.ics`,
     iCalString,
   });
+  await assertWritten(res, 'appointment');
+}
+
+/**
+ * tsdav's createCalendarObject returns the raw fetch Response without checking
+ * it, so a failed write used to look like success. 412 = an object with this
+ * uid already exists (createObject sends If-None-Match: *).
+ */
+async function assertWritten(res: Response, what: string): Promise<'created' | 'exists'> {
+  if (res.ok) return 'created';
+  if (res.status === 412) return 'exists';
+  throw new Error(`[appleCalendar] ${what} write failed: ${res.status} ${res.statusText}`);
 }
 
 /**
@@ -213,12 +225,17 @@ export async function getBookingCountsByDate(
   return counts;
 }
 
-/** Write an iCalendar object to the Boekingen (event reservations) calendar. */
-export async function createBookingObject(uid: string, iCalString: string): Promise<void> {
+/**
+ * Write an iCalendar object to the Boekingen (event reservations) calendar.
+ * Returns 'exists' if this uid was already written (idempotent replays);
+ * throws on any other failure.
+ */
+export async function createBookingObject(uid: string, iCalString: string): Promise<'created' | 'exists'> {
   const { client, calendar } = await getBookingsCalendar();
-  await client.createCalendarObject({
+  const res = await client.createCalendarObject({
     calendar,
     filename: `${uid}.ics`,
     iCalString,
   });
+  return assertWritten(res, 'booking');
 }

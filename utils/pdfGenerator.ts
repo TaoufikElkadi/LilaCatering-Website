@@ -3,15 +3,15 @@ import autoTable from 'jspdf-autotable';
 import { MenuItem } from '@/data/menuData';
 import { EventType } from '@/components/EventTypeSelector';
 import { DecorationSelection } from '@/components/DecorationSelector';
-import { getTranslation, Lang } from './translations';
+import { getTranslation, fillPriceText, formatPriceText, Lang } from './translations';
 import {
   formatEuro,
-  TABLE_EXTRA_PRICES,
-  TEA_SHOW_FEES,
-  KOEKJES_BUFFET_FEE,
+  dishSurcharge,
+  type DecorationCost,
   type TableExtraId,
   type TeaShowId,
 } from '@/lib/pricing';
+import type { PublicPrices } from '@/lib/price-config';
 
 interface OfferteData {
   eventType: EventType;
@@ -24,11 +24,16 @@ interface OfferteData {
   cookieBuffet?: boolean;
   teaShow?: TeaShowId;
   decoration: DecorationSelection;
+  /** Tables × per-table price for the chosen collection (inside totalPrice). */
+  decorationCost?: DecorationCost | null;
   venueName?: string;
   venueCity?: string;
   transportFee?: number;
   transportOnRequest?: boolean;
+  /** Server-computed total from POST /api/quote (the browser can't compute it). */
   totalPrice: number;
+  /** Live public prices for the line items and the footer text. */
+  prices: PublicPrices;
   lang?: Lang;
 }
 
@@ -270,11 +275,13 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
       perGuest = t('menuBuilder.pdf.included');
       total = formatEuro(0);
     } else if (item.flatFee) {
-      perGuest = `${formatEuro(item.surcharge)} (1×)`;
-      total = formatEuro(item.surcharge);
+      const fee = dishSurcharge(item, data.prices);
+      perGuest = `${formatEuro(fee)} (1×)`;
+      total = formatEuro(fee);
     } else {
-      perGuest = formatEuro(item.surcharge);
-      total = formatEuro(item.surcharge * data.guestCount);
+      const surcharge = dishSurcharge(item, data.prices);
+      perGuest = formatEuro(surcharge);
+      total = formatEuro(surcharge * data.guestCount);
     }
     return [item.name, item.description, perGuest, total];
   };
@@ -420,8 +427,8 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t('menuBuilder.pdf.extras.coffeeLuxe'),
       t('menuBuilder.pdf.extras.coffeeLuxeDesc'),
-      formatEuro(4.5),
-      formatEuro(4.5 * data.guestCount)
+      formatEuro(data.prices.coffeeLuxePerGuest),
+      formatEuro(data.prices.coffeeLuxePerGuest * data.guestCount)
     ]);
   }
 
@@ -429,14 +436,14 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t('menuBuilder.pdf.extras.cookiesLuxe'),
       t('menuBuilder.pdf.extras.cookiesLuxeDesc'),
-      formatEuro(3),
-      formatEuro(3 * data.guestCount)
+      formatEuro(data.prices.cookiesLuxePerGuest),
+      formatEuro(data.prices.cookiesLuxePerGuest * data.guestCount)
     ]);
   }
 
   // Optional per-guest table extras / soups.
   (data.tableExtras ?? []).forEach((id) => {
-    const price = TABLE_EXTRA_PRICES[id];
+    const price = data.prices.tableExtras[id] ?? 0;
     extrasRows.push([
       t(`menuBuilder.extras.items.${id}`),
       t('menuBuilder.extras.tableExtrasLabel'),
@@ -450,15 +457,15 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t('menuBuilder.extras.cookieBuffetName'),
       t('menuBuilder.extras.extraServicesLabel'),
-      formatEuro(KOEKJES_BUFFET_FEE),
-      formatEuro(KOEKJES_BUFFET_FEE),
+      formatEuro(data.prices.cookieBuffetFee),
+      formatEuro(data.prices.cookieBuffetFee),
     ]);
   }
 
   // Tea show (standard included; Jbala / Chleuh are one-time fees).
   {
     const teaShow = data.teaShow ?? 'standard';
-    const fee = TEA_SHOW_FEES[teaShow];
+    const fee = data.prices.teaShows[teaShow] ?? 0;
     extrasRows.push([
       t(`menuBuilder.extras.teaShows.${teaShow}`),
       t('menuBuilder.extras.teaShowLabel'),
@@ -467,13 +474,25 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     ]);
   }
 
-  // Decoration — chosen style (no separate line-item price for now).
+  // Decoration — tables × per-table price ('included' = €0, 'onrequest' quoted by the office).
   if (data.decoration) {
+    const dc = data.decorationCost;
+    let unit = '-';
+    let amount = t('menuBuilder.pdf.included');
+    if (dc && typeof dc.perTable === 'number') {
+      unit = fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, data.prices, {
+        tables: dc.tables,
+        price: formatPriceText(lang, dc.perTable),
+      });
+      amount = formatEuro(dc.fee);
+    } else if (dc?.perTable === 'onrequest') {
+      amount = t('menuBuilder.decoration.onRequestShort');
+    }
     extrasRows.push([
       t(`menuBuilder.decoration.collections.${data.decoration}.name`),
       t('menuBuilder.pdf.extras.decoration'),
-      '-',
-      t('menuBuilder.pdf.included'),
+      unit,
+      amount,
     ]);
   }
 
@@ -561,7 +580,7 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
   doc.setTextColor(90, 90, 90);
   doc.text('✦  ' + t('menuBuilder.pdf.footerNote1'), 20, yPos);
   yPos += 5;
-  doc.text('✦  ' + t('menuBuilder.pdf.footerNote2'), 20, yPos);
+  doc.text('✦  ' + fillPriceText(t('menuBuilder.pdf.footerNote2'), lang, data.prices), 20, yPos, { maxWidth: 170 });
 
   // ============ FOOTER BAR ============
   const pageHeight = doc.internal.pageSize.height;

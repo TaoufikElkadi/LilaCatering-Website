@@ -25,6 +25,10 @@ export interface PlaceResult {
   distanceKm: number;
   /** True for our recommended partner venues — no service cost is shown/charged. */
   isPartner?: boolean;
+  /** Partner venue name (lib/venues), so the server can verify the partner claim. */
+  partnerName?: string;
+  /** Autocomplete place id, so the server can re-resolve the venue itself. */
+  placeId?: string;
 }
 
 function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
@@ -67,5 +71,6 @@ export async function resolvePlace(pred: Prediction, signal?: AbortSignal): Prom
     lon: d.lon,
     isAmsterdam: city.toLowerCase() === 'amsterdam',
     distanceKm: estimateDistanceKm({ lat: d.lat, lon: d.lon }),
+    placeId: pred.placeId,
   };
 }

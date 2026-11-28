@@ -1,6 +1,8 @@
 // Shared, dependency-free booking logic. Safe to import on both client and
 // server (no node-only modules here — CalDAV/Mollie/mail live in server files).
 
+import type { PublicPrices } from '@/lib/price-config';
+
 export const OFFICE_TIMEZONE = 'Europe/Amsterdam';
 /**
  * Per-weekday office hours (local Amsterdam time). Key = weekday
@@ -14,8 +16,6 @@ export const OFFICE_SCHEDULE: Record<number, { startHour: number; endHour: numbe
   3: { startHour: 17, endHour: 21 },
 };
 export const APPOINTMENT_DURATION_MIN = 60;
-/** Reservation deposit = this fraction of the estimated total. */
-export const DEPOSIT_RATE = 0.1;
 /** How far ahead appointments can be booked. */
 export const BOOKING_WINDOW_DAYS = 56;
 /** Earliest an appointment may start, measured from "now". */
@@ -37,13 +37,16 @@ export interface BusyRange {
   end: number; // epoch ms
 }
 
-/** Minimum reservation deposit (floor), regardless of the percentage. */
-export const DEPOSIT_MINIMUM = 1000;
-
-/** Deposit amount (rounded to cents): DEPOSIT_RATE of the total, min €1000. */
-export function getDepositAmount(totalPrice: number): number {
-  const pct = Math.round(totalPrice * DEPOSIT_RATE * 100) / 100;
-  return Math.max(DEPOSIT_MINIMUM, pct);
+/**
+ * Reservation deposit (rounded to cents): `depositRate` of the total, at least
+ * `depositMinimum` (both from the live price set).
+ */
+export function getDepositAmount(
+  totalPrice: number,
+  prices: Pick<PublicPrices, 'depositRate' | 'depositMinimum'>
+): number {
+  const pct = Math.round(totalPrice * prices.depositRate * 100) / 100;
+  return Math.max(prices.depositMinimum, pct);
 }
 
 /** Timezone offset (minutes) for a given instant in a given IANA zone. */

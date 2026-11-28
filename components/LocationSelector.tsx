@@ -6,17 +6,9 @@ import { MapPin, Search, X, Loader2, Check, ChevronRight, Info } from 'lucide-re
 import { useLanguage } from './LanguageProvider';
 import { searchPlaces, resolvePlace, Prediction, PlaceResult, BASE_COORD } from '@/lib/geocode';
 import { getTransportCost, formatEuro } from '@/lib/pricing';
+import { usePrices } from './PricesProvider';
 import { StepHeader } from './MenuDecor';
-
-// Recommended partner venues — shown as cards under the search bar (name +
-// location only). No service cost is shown or charged for these; that's arranged
-// separately. Service costs only apply to venues the customer searches for.
-const PARTNER_VENUES: { name: string; city: string; address: string }[] = [
-  { name: 'Rey Events', city: 'Almere', address: 'Trekweg 21, 1338 GA Almere' },
-  { name: 'Simplicity Zalenverhuur', city: 'Rijen', address: 'Rijksweg 112, 5121 RC Rijen' },
-  { name: 'Noor Paleis', city: 'Almere', address: 'Markerkant 10 136d, 1316 AL Almere' },
-  { name: 'de Koning', city: 'Amsterdam', address: 'Isolatorweg 29, 1014 AS Amsterdam' },
-];
+import { PARTNER_VENUES } from '@/lib/venues';
 
 /** Build a PlaceResult for a recommended partner venue (no transport cost). */
 function partnerToPlace(name: string, city: string): PlaceResult {
@@ -28,6 +20,7 @@ function partnerToPlace(name: string, city: string): PlaceResult {
     isAmsterdam: city.toLowerCase() === 'amsterdam',
     distanceKm: 0,
     isPartner: true,
+    partnerName: name,
   };
 }
 
@@ -40,6 +33,7 @@ interface LocationSelectorProps {
 
 function LocationSelector({ selectedLocation, onLocationChange, unknown, onUnknownChange }: LocationSelectorProps) {
   const { t } = useLanguage();
+  const prices = usePrices();
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Prediction[]>([]);
@@ -106,7 +100,7 @@ function LocationSelector({ selectedLocation, onLocationChange, unknown, onUnkno
     setResults([]);
   };
 
-  const transportFor = (loc: PlaceResult) => getTransportCost(loc);
+  const transportFor = (loc: PlaceResult) => getTransportCost(loc, prices);
 
   return (
     <div className="space-y-10">

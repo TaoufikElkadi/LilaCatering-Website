@@ -6,7 +6,6 @@ import { motion, useSpring } from 'framer-motion';
 import { useEffect } from 'react';
 import { Minus, Plus, Users, Check, Info } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
-import { MIN_GUESTS } from '@/lib/pricing';
 import { StepHeader, StarSeal, RollingNumber } from './MenuDecor';
 
 // Split step and per-gender slider range.
@@ -279,7 +278,5 @@ function GenderControl({
     </div>
   );
 }
-
-export const DEFAULT_WOMEN = Math.round(MIN_GUESTS / 2);
 
 export default memo(GuestCountSelector);

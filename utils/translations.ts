@@ -309,7 +309,7 @@ const translations: Record<Lang, TranslationTree> = {
         flatFee: 'one-time',
         guestMultiplier: 'Group rate',
         startingFrom: 'Starting from',
-        priceDisclaimer: 'Prices are subject to change based on date, availability, distance, and specific requirements.',
+        priceDisclaimer: 'All prices include {vatPercent} VAT. Prices are subject to change based on date, availability, distance, and specific requirements.',
       },
       calendly: {
         title: 'Schedule Your Consultation',
@@ -335,7 +335,7 @@ const translations: Record<Lang, TranslationTree> = {
         reserve: {
           title: 'Reserve your date',
           desc: 'Pay a deposit to lock in your event date right away.',
-          depositNote: '10% deposit (min. €1,000)',
+          depositNote: '{depositPercent} deposit (min. {depositMinimum})',
           payButton: 'Pay deposit',
           notConfigured: 'Online payment is coming soon — we will contact you to finalise.',
         },
@@ -418,7 +418,7 @@ const translations: Record<Lang, TranslationTree> = {
         estimatedTotal: 'Estimated Total',
         priceDisclaimer: 'Prices are subject to change based on date, availability, distance, and specific requirements.',
         footerNote1: 'This is an estimated proposal. Final pricing may vary based on specific requirements.',
-        footerNote2: 'All prices are inclusive of VAT. A deposit of 10% (minimum €1,000) is required to confirm the booking.',
+        footerNote2: 'All prices are inclusive of {vatPercent} VAT. A deposit of {depositPercent} (minimum {depositMinimum}) is required to confirm the booking.',
       },
       eventType: {
         title: 'Event Type',
@@ -485,7 +485,7 @@ const translations: Record<Lang, TranslationTree> = {
         selectedLabel: 'Chosen location',
         unknownCheckbox: "I don't have a location yet",
         unknownShort: 'Location to be confirmed',
-        info: 'Within Amsterdam €150 · outside €3.50 per km',
+        info: 'Within Amsterdam {transportFlat} · outside {transportPerKm} per km',
         suggestedLabel: 'Suggested venues',
         serviceCostLabel: 'Service costs',
         kitchenCostDisclaimer: 'Please note: at external venues, the hall’s own service and kitchen costs may be charged separately and are not included in this amount.',
@@ -542,6 +542,8 @@ const translations: Record<Lang, TranslationTree> = {
         chosen: 'Chosen',
         viewCollection: 'View this collection',
         perTable: 'per table',
+        tablesLine: '{tables} tables × {price}',
+        onRequestShort: 'on request',
         priceIncluded: 'Included',
         priceOnRequest: 'Price on request',
         categories: {
@@ -1199,7 +1201,7 @@ const translations: Record<Lang, TranslationTree> = {
         flatFee: 'forfait',
         guestMultiplier: 'Tarif de groupe',
         startingFrom: 'À partir de',
-        priceDisclaimer: 'Les prix peuvent être modifiés en fonction de la date, de la disponibilité, de la distance et des exigences spécifiques.',
+        priceDisclaimer: 'Tous les prix sont TTC (TVA {vatPercent} incluse). Les prix peuvent être modifiés en fonction de la date, de la disponibilité, de la distance et des exigences spécifiques.',
       },
       calendly: {
         title: 'Planifiez votre consultation',
@@ -1225,7 +1227,7 @@ const translations: Record<Lang, TranslationTree> = {
         reserve: {
           title: 'Réservez votre date',
           desc: 'Payez un acompte pour bloquer immédiatement la date de votre événement.',
-          depositNote: 'Acompte de 10% (min. 1 000 €)',
+          depositNote: 'Acompte de {depositPercent} (min. {depositMinimum})',
           payButton: 'Payer l’acompte',
           notConfigured: 'Le paiement en ligne arrive bientôt — nous vous contacterons pour finaliser.',
         },
@@ -1308,7 +1310,7 @@ const translations: Record<Lang, TranslationTree> = {
         estimatedTotal: 'Total Estimé',
         priceDisclaimer: 'Les prix peuvent être modifiés en fonction de la date, de la disponibilité, de la distance et des exigences spécifiques.',
         footerNote1: 'Ceci est une proposition estimée. Le prix final peut varier selon les exigences spécifiques.',
-        footerNote2: 'Tous les prix sont TTC. Un acompte de 10% (minimum 1 000 €) est requis pour confirmer la réservation.',
+        footerNote2: 'Tous les prix sont TTC (TVA {vatPercent} incluse). Un acompte de {depositPercent} (minimum {depositMinimum}) est requis pour confirmer la réservation.',
       },
       eventType: {
         title: "Type d'événement",
@@ -1375,7 +1377,7 @@ const translations: Record<Lang, TranslationTree> = {
         selectedLabel: 'Lieu choisi',
         unknownCheckbox: "Je n'ai pas encore de lieu",
         unknownShort: 'Lieu à confirmer',
-        info: 'Dans Amsterdam 150 € · au-delà 3,50 € par km',
+        info: 'Dans Amsterdam {transportFlat} · au-delà {transportPerKm} par km',
         suggestedLabel: 'Salles suggérées',
         serviceCostLabel: 'Frais de service',
         kitchenCostDisclaimer: 'Remarque : dans les lieux externes, les frais de service et de cuisine de la salle peuvent être facturés séparément et ne sont pas inclus dans ce montant.',
@@ -1432,6 +1434,8 @@ const translations: Record<Lang, TranslationTree> = {
         chosen: 'Choisi',
         viewCollection: 'Voir cette collection',
         perTable: 'par table',
+        tablesLine: '{tables} tables × {price}',
+        onRequestShort: 'sur demande',
         priceIncluded: 'Inclus',
         priceOnRequest: 'Prix sur demande',
         categories: {
@@ -2089,7 +2093,7 @@ const translations: Record<Lang, TranslationTree> = {
         flatFee: 'eenmalig',
         guestMultiplier: 'Groepstarief',
         startingFrom: 'Vanaf',
-        priceDisclaimer: 'Prijzen kunnen worden aangepast op basis van datum, beschikbaarheid, afstand en specifieke vereisten.',
+        priceDisclaimer: 'Alle prijzen zijn inclusief {vatPercent} BTW. Prijzen kunnen worden aangepast op basis van datum, beschikbaarheid, afstand en specifieke vereisten.',
       },
       calendly: {
         title: 'Plan een gesprek',
@@ -2115,7 +2119,7 @@ const translations: Record<Lang, TranslationTree> = {
         reserve: {
           title: 'Reserveer uw datum',
           desc: 'Betaal een aanbetaling om uw datum direct vast te leggen.',
-          depositNote: '10% aanbetaling (min. €1.000)',
+          depositNote: '{depositPercent} aanbetaling (min. {depositMinimum})',
           payButton: 'Betaal aanbetaling',
           notConfigured: 'Online betalen is binnenkort beschikbaar — we nemen contact met u op om af te ronden.',
         },
@@ -2198,7 +2202,7 @@ const translations: Record<Lang, TranslationTree> = {
         estimatedTotal: 'Geschatte Totaalprijs',
         priceDisclaimer: 'Prijzen kunnen worden aangepast op basis van datum, beschikbaarheid, afstand en specifieke vereisten.',
         footerNote1: 'Dit is een geschat voorstel. De uiteindelijke prijs kan variëren op basis van specifieke vereisten.',
-        footerNote2: 'Alle prijzen zijn inclusief BTW. Een aanbetaling van 10% (minimaal €1.000) is vereist om de boeking te bevestigen.',
+        footerNote2: 'Alle prijzen zijn inclusief {vatPercent} BTW. Een aanbetaling van {depositPercent} (minimaal {depositMinimum}) is vereist om de boeking te bevestigen.',
       },
       eventType: {
         title: 'Type evenement',
@@ -2265,7 +2269,7 @@ const translations: Record<Lang, TranslationTree> = {
         selectedLabel: 'Gekozen locatie',
         unknownCheckbox: 'Ik heb nog geen locatie',
         unknownShort: 'Locatie nog te bevestigen',
-        info: 'Binnen Amsterdam €150 · daarbuiten €3,50 per km',
+        info: 'Binnen Amsterdam {transportFlat} · daarbuiten {transportPerKm} per km',
         suggestedLabel: 'Voorgestelde zalen',
         serviceCostLabel: 'Servicekosten',
         kitchenCostDisclaimer: 'Let op: bij externe locaties kunnen service- en keukenkosten van de zaal apart in rekening worden gebracht en zijn deze niet inbegrepen in dit bedrag.',
@@ -2322,6 +2326,8 @@ const translations: Record<Lang, TranslationTree> = {
         chosen: 'Gekozen',
         viewCollection: 'Bekijk deze collectie',
         perTable: 'per tafel',
+        tablesLine: '{tables} tafels × {price}',
+        onRequestShort: 'op aanvraag',
         priceIncluded: 'Inbegrepen',
         priceOnRequest: 'Prijs op aanvraag',
         categories: {
@@ -2731,4 +2737,59 @@ export function getTranslatedMenuItem(lang: Lang, itemId: string): {
     };
   }
   return null;
+}
+
+// ---- Price placeholders ------------------------------------------------------
+// Copy that mentions an amount uses {placeholders}, filled at render time from
+// the live prices so an admin price change never leaves stale text behind.
+
+/** Locale money text: NL "€1.000" / "€3,50", EN "€1,000" / "€3.50", FR "1 000 €" / "3,50 €". */
+export function formatPriceText(lang: Lang, amount: number): string {
+  const whole = Number.isInteger(amount);
+  const fixed = whole ? String(Math.abs(amount)) : Math.abs(amount).toFixed(2);
+  const [int, dec] = fixed.split('.');
+  const groupSep = lang === 'en' ? ',' : lang === 'fr' ? ' ' : '.';
+  const decSep = lang === 'en' ? '.' : ',';
+  // Plain spaces (not U+202F): this text also lands in jsPDF's WinAnsi fonts.
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, groupSep);
+  const num = `${amount < 0 ? '-' : ''}${grouped}${dec ? decSep + dec : ''}`;
+  return lang === 'fr' ? `${num} €` : `€${num}`;
+}
+
+/** 0.1 → "10%", 0.125 → "12,5%" (EN "12.5%"). */
+export function formatPercentText(lang: Lang, rate: number): string {
+  const n = Math.round(rate * 10000) / 100;
+  return `${lang === 'en' ? String(n) : String(n).replace('.', ',')}%`;
+}
+
+export interface PriceTextValues {
+  depositRate: number;
+  depositMinimum: number;
+  vatRate: number;
+  transportAmsterdamFlat: number;
+  transportPerKm: number;
+}
+
+/**
+ * Fill the price placeholders in a translated string:
+ * {depositPercent} {depositMinimum} {vatPercent} {transportFlat} {transportPerKm},
+ * plus any `extra` {key} values. Unknown placeholders are left as-is.
+ */
+export function fillPriceText(
+  text: string,
+  lang: Lang,
+  prices: PriceTextValues | null | undefined,
+  extra: Record<string, string | number> = {}
+): string {
+  if (typeof text !== 'string') return text;
+  const values: Record<string, string> = {};
+  if (prices) {
+    values.depositPercent = formatPercentText(lang, prices.depositRate);
+    values.depositMinimum = formatPriceText(lang, prices.depositMinimum);
+    values.vatPercent = formatPercentText(lang, prices.vatRate);
+    values.transportFlat = formatPriceText(lang, prices.transportAmsterdamFlat);
+    values.transportPerKm = formatPriceText(lang, prices.transportPerKm);
+  }
+  for (const [k, v] of Object.entries(extra)) values[k] = String(v);
+  return text.replace(/\{(\w+)\}/g, (m, key: string) => (key in values ? values[key] : m));
 }

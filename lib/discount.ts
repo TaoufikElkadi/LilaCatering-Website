@@ -1,22 +1,22 @@
-// Discount codes for the reservation deposit flow.
-// Single source of truth — used client-side for display and, authoritatively,
-// server-side in the payment route (never trust a client-sent amount).
+// Discount codes for the reservation deposit flow. SERVER ONLY: the codes live
+// in the price config (PriceConfig.discountCodes) and must never reach the
+// browser. The builder validates a code through POST /api/quote; the payment
+// route re-applies it authoritatively (never trust a client-sent amount).
 
-export interface Discount {
-  type: 'percent';
-  /** Percentage off (e.g. 10 = 10%). */
-  value: number;
-}
+import 'server-only';
+import type { DiscountCode } from '@/lib/price-config';
 
-/** Add more codes here. Lookups are case-insensitive. */
-export const DISCOUNTS: Record<string, Discount> = {
-  LILA10: { type: 'percent', value: 10 },
-};
-
-/** Look up a code (case-insensitive, trimmed). Returns null if unknown. */
-export function lookupDiscount(code: string | null | undefined): Discount | null {
-  if (!code) return null;
-  return DISCOUNTS[code.trim().toUpperCase()] ?? null;
+/** Look up an active code (case-insensitive, trimmed). Returns null if unknown/inactive. */
+export function lookupDiscount(
+  code: string | null | undefined,
+  codes: DiscountCode[]
+): DiscountCode | null {
+  if (!code || typeof code !== 'string') return null;
+  const wanted = code.trim().toUpperCase();
+  if (!wanted) return null;
+  const hit = codes.find((c) => c.active && c.code.trim().toUpperCase() === wanted);
+  if (!hit || !Number.isFinite(hit.percent) || hit.percent <= 0 || hit.percent > 100) return null;
+  return hit;
 }
 
 export interface AppliedDiscount {
@@ -29,13 +29,17 @@ export interface AppliedDiscount {
 }
 
 /**
- * Apply a discount code to a total. Returns null if the code is unknown.
- * Rounds to cents.
+ * Apply a discount code to a total. Returns null if the code is unknown or
+ * inactive. Rounds to cents.
  */
-export function applyDiscount(total: number, code: string | null | undefined): AppliedDiscount | null {
-  const discount = lookupDiscount(code);
+export function applyDiscount(
+  total: number,
+  code: string | null | undefined,
+  codes: DiscountCode[]
+): AppliedDiscount | null {
+  const discount = lookupDiscount(code, codes);
   if (!discount) return null;
-  const discountAmount = Math.round(total * (discount.value / 100) * 100) / 100;
+  const discountAmount = Math.round(total * (discount.percent / 100) * 100) / 100;
   const discountedTotal = Math.round((total - discountAmount) * 100) / 100;
-  return { code: code!.trim().toUpperCase(), discountAmount, discountedTotal };
+  return { code: discount.code.trim().toUpperCase(), discountAmount, discountedTotal };
 }

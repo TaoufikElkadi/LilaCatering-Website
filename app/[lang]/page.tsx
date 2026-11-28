@@ -3,6 +3,12 @@ import dynamic from 'next/dynamic';
 import Hero from '@/components/Hero';
 import { buildAlternates, pageMetadata } from '@/lib/seo';
 import { DEFAULT_LANG, isLang } from '@/lib/i18n';
+import { getPrices } from '@/lib/priceStore';
+import { toPublicPrices } from '@/lib/price-config';
+
+// Price labels in the builder come from the live price store; re-read it at
+// most once a minute. (The total itself is always live via POST /api/quote.)
+export const revalidate = 60;
 
 // Lazy load components below the fold so they don't block the initial load.
 // ssr: true keeps them server-rendered for SEO; only their JS is code-split & deferred.
@@ -70,7 +76,10 @@ export async function generateMetadata({
   };
 }
 
-export default function Home() {
+export default async function Home() {
+  // Only the public subset goes to the browser: never the guest multiplier
+  // tiers or the discount codes.
+  const prices = toPublicPrices(await getPrices());
   return (
     <main className="min-h-screen">
       <Hero />
@@ -88,7 +97,7 @@ export default function Home() {
       {/* The 2px overlaps hide the hairline of page background that
           fractional section heights leave. */}
       <div className="-mt-[2px]"><Testimonials /></div>
-      <div className="-mt-[2px]"><MenuBuilder /></div>
+      <div className="-mt-[2px]"><MenuBuilder prices={prices} /></div>
       <div className="-mt-[2px]"><Gallery /></div>
     </main>
   );

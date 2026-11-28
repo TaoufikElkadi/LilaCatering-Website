@@ -8,15 +8,14 @@ import { X, Soup, Snowflake, ArrowRight } from 'lucide-react';
 import Image from 'next/image';
 import { menuItems, MenuItem, MenuCategory, MenuSubCategory } from '@/data/menuData';
 import {
-  MIN_GUESTS,
   getTransportCost,
-  getEstimatedTotal,
+  getDecorationCost,
+  withLivePrice,
   formatEuro,
-  TABLE_EXTRA_PRICES,
-  TEA_SHOW_FEES,
   type TableExtraId,
   type TeaShowId,
 } from '@/lib/pricing';
+import type { PublicPrices } from '@/lib/price-config';
 import type { PlaceResult } from '@/lib/geocode';
 import MenuCard from './MenuCard';
 import EventTypeSelector, { EventType } from './EventTypeSelector';
@@ -26,14 +25,14 @@ import ServiceSelector from './ExtrasSelector';
 import DecorationSelector, {
   DecorationCollectionId,
   DecorationSelection,
-  decorationFeeFor,
   decorationPriceLabel,
   isDecorationComplete,
 } from './DecorationSelector';
+import { PricesProvider } from './PricesProvider';
 import DatePickerSelector from './DatePickerSelector';
 import EventTimeSelector from './EventTimeSelector';
 import { useLanguage } from './LanguageProvider';
-import { getTranslatedMenuItem } from '@/utils/translations';
+import { getTranslatedMenuItem, fillPriceText, formatPriceText } from '@/utils/translations';
 import { StarSeal as DecorStar, DiamondDivider, StepTitle, RollingNumber } from './MenuDecor';
 import { smoothScrollTo, getLenis } from '@/lib/lenis';
 
@@ -117,8 +116,12 @@ function CarvedArch({ side }: { side: 'left' | 'right' }) {
   );
 }
 
-export default function MenuBuilder() {
+// Debounce before re-quoting the total after a change.
+const QUOTE_DEBOUNCE_MS = 250;
+
+export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const { t, lang } = useLanguage();
+  const MIN_GUESTS = prices.minGuests;
 
   // Event and Menu selection state
   const [selectedEventType, setSelectedEventType] = useState<EventType | null>(null);
@@ -218,7 +221,7 @@ export default function MenuBuilder() {
     }
   });
 
-  const transportFee = locationUnknown || !selectedLocation ? 0 : getTransportCost(selectedLocation);
+  const transportFee = locationUnknown || !selectedLocation ? 0 : getTransportCost(selectedLocation, prices);
 
   // Mobile full-screen focused flow
   const [isDesktop, setIsDesktop] = useState(true);
@@ -371,7 +374,10 @@ export default function MenuBuilder() {
         if (s.teaShow) setTeaShow(s.teaShow);
         setCookieBuffet(!!s.cookieBuffet);
         if (s.decoration) setDecoration(s.decoration);
-        setSelectedLocation(s.selectedLocation ?? null);
+        // Venues saved before the server-side quote carry no placeId/partnerName
+        // and can't be verified at checkout — drop them so the customer re-picks.
+        const loc = s.selectedLocation as PlaceResult | null | undefined;
+        setSelectedLocation(loc && (loc.placeId || loc.partnerName) ? loc : null);
         setLocationUnknown(!!s.locationUnknown);
         setStarterTemp(s.starterTemp ?? null);
       }
@@ -492,17 +498,65 @@ export default function MenuBuilder() {
 
   const appetizerCount = selectedItems.filter((i) => i.category === 'appetizer').length;
 
-  const getTotalPrice = useCallback(() => {
-    return getEstimatedTotal(selectedItems, guestCount, {
+  // Selected dishes with their live surcharge (review lines + offerte PDF).
+  const pricedSelectedItems = useMemo(
+    () => selectedItems.map((i) => withLivePrice(i, prices)),
+    [selectedItems, prices]
+  );
+
+  // Decoration: tables × per-table price (inside the total, shown in the review).
+  const decorationCost = getDecorationCost(decoration, guestCount, prices);
+
+  // The selection itself: the server computes the total from it (part of the
+  // pricing is server-only), both for this live total and again at checkout.
+  const quoteSelection = useMemo(
+    () => ({
+      dishIds: selectedItems.map((i) => i.id),
+      guestCount,
       coffeeLuxe,
       cookiesLuxe,
       tableExtras,
       cookieBuffet,
-      teaShowFee: TEA_SHOW_FEES[teaShow],
-      decorationFee: decorationFeeFor(decoration),
-      transportFee,
-    });
-  }, [selectedItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, transportFee]);
+      teaShow,
+      decoration,
+      venue: locationUnknown || !selectedLocation
+        ? { kind: 'unknown' as const }
+        : selectedLocation.isPartner
+        ? { kind: 'partner' as const, name: selectedLocation.partnerName ?? '' }
+        : { kind: 'place' as const, placeId: selectedLocation.placeId ?? '', label: selectedLocation.label },
+    }),
+    [selectedItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, locationUnknown, selectedLocation]
+  );
+  const quoteKey = JSON.stringify(quoteSelection);
+
+  // Live total from POST /api/quote, debounced. While a request is in flight
+  // (or if one fails, e.g. an incomplete selection) the last total stays up.
+  const [quote, setQuote] = useState<{ total: number; deposit: number } | null>(null);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const id = window.setTimeout(async () => {
+      try {
+        const res = await fetch('/api/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ selection: JSON.parse(quoteKey) }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!ctrl.signal.aborted && typeof data?.total === 'number' && typeof data?.deposit === 'number') {
+          setQuote({ total: data.total, deposit: data.deposit });
+        }
+      } catch {
+        /* aborted (superseded) or offline — keep the last total */
+      }
+    }, QUOTE_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(id);
+      ctrl.abort();
+    };
+  }, [quoteKey]);
+  const totalPrice = quote?.total ?? null;
 
   // Compact, customer-facing total (rounded euros, locale-grouped).
   const localeTag = lang === 'nl' ? 'nl-NL' : lang === 'fr' ? 'fr-FR' : 'en-US';
@@ -512,7 +566,7 @@ export default function MenuBuilder() {
   );
 
   const handleDownloadPDF = useCallback(async () => {
-    if (!selectedDate || !selectedEventType) return;
+    if (!selectedDate || !selectedEventType || totalPrice == null) return;
 
     // Lazily load the PDF generator (and its jspdf dependency) only on demand
     const { downloadOffertePDF } = await import('@/utils/pdfGenerator');
@@ -520,7 +574,7 @@ export default function MenuBuilder() {
     downloadOffertePDF({
       eventType: selectedEventType,
       eventDate: selectedDate,
-      selectedItems,
+      selectedItems: pricedSelectedItems,
       guestCount,
       coffeeLuxe,
       cookiesLuxe,
@@ -528,13 +582,16 @@ export default function MenuBuilder() {
       cookieBuffet,
       teaShow,
       decoration,
+      decorationCost,
       venueName: locationUnknown ? t('menuBuilder.location.unknownShort') : selectedLocation?.label,
       transportFee,
       transportOnRequest: locationUnknown,
-      totalPrice: getTotalPrice(),
+      // The server-computed total (the browser can't compute it itself).
+      totalPrice,
+      prices,
       lang,
     });
-  }, [selectedDate, selectedEventType, selectedItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, selectedLocation, locationUnknown, transportFee, getTotalPrice, lang, t]);
+  }, [selectedDate, selectedEventType, pricedSelectedItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, decorationCost, selectedLocation, locationUnknown, transportFee, totalPrice, prices, lang, t]);
 
   // Step index of the last course (Desserts) — leaving it requires ≥1 dish.
   // Last course (dessert) step — derived so it survives step reordering.
@@ -752,10 +809,20 @@ export default function MenuBuilder() {
     return parts.join(' · ');
   })();
 
-  // Chosen decoration collection (single selection), shown in the review/offerte
-  // with its per-table price.
+  // Chosen decoration collection (single selection), shown in the review/offerte:
+  // "30 tafels × €65 = €1.950", or "inbegrepen" / "op aanvraag".
+  const decorationPriceText = (() => {
+    if (!decoration || !decorationCost) return '';
+    if (decorationCost.perTable === 'included') return decorationPriceLabel(decoration, t, prices, lang);
+    if (decorationCost.perTable === 'onrequest') return t('menuBuilder.decoration.onRequestShort');
+    const line = fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, prices, {
+      tables: decorationCost.tables,
+      price: formatPriceText(lang, decorationCost.perTable),
+    });
+    return `${line} = ${formatEuro(decorationCost.fee)}`;
+  })();
   const decorationLines = decoration
-    ? [`${t(`menuBuilder.decoration.collections.${decoration}.name`)} (${decorationPriceLabel(decoration, t)})`]
+    ? [`${t(`menuBuilder.decoration.collections.${decoration}.name`)} (${decorationPriceText})`]
     : [];
 
   // Compact text offerte used in booking emails / calendar invites.
@@ -770,23 +837,11 @@ export default function MenuBuilder() {
       decorationLines.length
         ? `${t('menuBuilder.review.decorationLabel')}: ${decorationLines.join(', ')}`
         : '',
-      `${t('menuBuilder.review.estimatedTotal')}: ${formatEuro(getTotalPrice())}`,
+      totalPrice != null ? `${t('menuBuilder.review.estimatedTotal')}: ${formatEuro(totalPrice)}` : '',
     ]
       .filter(Boolean)
       .join('\n');
   })();
-
-  // Structured booking for the Signhost contract (menu grouped by course).
-  const contractData = {
-    menu: {
-      hapjes: selectedItems.filter((i) => i.category === 'appetizer').map((i) => i.name),
-      voorgerecht: selectedItems.filter((i) => i.category === 'starter').map((i) => i.name),
-      hoofdgerecht: selectedItems.filter((i) => i.category === 'main').map((i) => i.name),
-      nagerecht: selectedItems.filter((i) => i.category === 'dessert').map((i) => i.name),
-    },
-    decoration,
-    venue: locationUnknown ? '' : selectedLocation?.label ?? '',
-  };
 
   // ---- Step content (shared by desktop inline layout and mobile flow) -------
   const renderStepContent = () => (
@@ -1098,7 +1153,7 @@ export default function MenuBuilder() {
                     <div className="border-b border-[#e6ddd0] pb-3 sm:pb-4">
                       <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-2 sm:mb-3">{t('menuBuilder.review.menuSelectionLabel')}</p>
                       <div className="space-y-2 sm:space-y-3">
-                        {selectedItems.map((item) => (
+                        {pricedSelectedItems.map((item) => (
                           <div key={item.id} className="flex justify-between items-start gap-2">
                             <div className="flex-1 min-w-0">
                               <p className="text-sm text-[#1f1f1f] font-light truncate sm:whitespace-normal">{item.name}</p>
@@ -1155,6 +1210,20 @@ export default function MenuBuilder() {
 
                     {/* Pricing breakdown */}
                     <div className="space-y-1.5 sm:space-y-2">
+                      {decorationCost && typeof decorationCost.perTable === 'number' && decorationCost.fee > 0 && (
+                        <div className="flex items-center justify-between gap-3">
+                          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275]">
+                            {t('menuBuilder.review.decorationLabel')}{' '}
+                            <span className="normal-case tracking-normal">
+                              ({fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, prices, {
+                                tables: decorationCost.tables,
+                                price: formatPriceText(lang, decorationCost.perTable),
+                              })})
+                            </span>
+                          </p>
+                          <p className="text-sm text-[#1f1f1f] shrink-0">{formatEuro(decorationCost.fee)}</p>
+                        </div>
+                      )}
                       {!locationUnknown && transportFee > 0 && (
                         <div className="flex items-center justify-between">
                           <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275]">{t('menuBuilder.review.transportLabel')}</p>
@@ -1167,10 +1236,10 @@ export default function MenuBuilder() {
                     <div className="pt-2 sm:pt-4 bg-[#1f1f1f] -mx-4 sm:-mx-8 px-4 sm:px-8 py-4 sm:py-5 -mb-4 sm:-mb-8 rounded-b-lg">
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-white/70">{t('menuBuilder.review.estimatedTotal')}</p>
-                        <p className="text-xl sm:text-2xl font-serif text-white">{formatEuro(getTotalPrice())}</p>
+                        <p className="text-xl sm:text-2xl font-serif text-white">{totalPrice != null ? formatEuro(totalPrice) : '…'}</p>
                       </div>
                       <p className="text-[9px] sm:text-[10px] text-white/60 leading-relaxed mt-2 pt-2 border-t border-white/10">
-                        {t('menuBuilder.review.priceDisclaimer')}
+                        {fillPriceText(t('menuBuilder.review.priceDisclaimer'), lang, prices)}
                       </p>
                     </div>
                   </div>
@@ -1191,8 +1260,10 @@ export default function MenuBuilder() {
                   </motion.button>
 
                   {/* Reserve (deposit) or schedule an office appointment */}
+                  {quote && (
                   <BookingActions
-                    totalPrice={getTotalPrice()}
+                    totalPrice={quote.total}
+                    deposit={quote.deposit}
                     eventDate={selectedDate}
                     eventType={selectedEventType ? t(`menuBuilder.eventType.types.${selectedEventType}.name`) : ''}
                     guestCount={guestCount}
@@ -1200,9 +1271,10 @@ export default function MenuBuilder() {
                     eventEnd={eventEnd}
                     foodTime={foodTime}
                     offerteSummary={offerteSummary}
-                    contractData={contractData}
+                    quoteSelection={quoteSelection}
                     paid={paidReturn ? { status: paidInfo?.status, deposit: paidInfo?.deposit } : null}
                   />
+                  )}
                 </div>
               </motion.div>
           </div>
@@ -1253,6 +1325,7 @@ export default function MenuBuilder() {
   return (
     // reducedMotion="user": visitors who ask the OS for less motion get instant
     // state changes instead of slides and springs.
+    <PricesProvider prices={prices}>
     <MotionConfig reducedMotion="user">
     <section id="menu-builder" className="relative isolate overflow-x-clip pt-16 pb-16 sm:pt-24 sm:pb-24 bg-gradient-to-b from-[#f6ece2] via-[#f5ede5] to-[#f2e9e0] text-[#1f1a17]">
       {/* Atmosphere: a carved Moorish arch framing each edge, the left one
@@ -1335,7 +1408,7 @@ export default function MenuBuilder() {
               {showLiveTotal && (
                 <div className="text-center mb-4">
                   <p className="text-[11px] uppercase tracking-[0.25em] text-[#8a8275]">
-                    {t('menuBuilder.review.startingFrom')} <span className="text-[#1f1f1f] font-medium"><AnimatedTotal value={getTotalPrice()} format={formatTotalCompact} /></span>
+                    {t('menuBuilder.review.startingFrom')} <span className="text-[#1f1f1f] font-medium">{totalPrice != null ? <AnimatedTotal value={totalPrice} format={formatTotalCompact} /> : '…'}</span>
                   </p>
                 </div>
               )}
@@ -1435,7 +1508,7 @@ export default function MenuBuilder() {
                       {showLiveTotal && (
                         <div className="flex-1 min-w-0 text-center leading-tight">
                           <p className="text-[9px] uppercase tracking-[0.2em] text-[#8a8275]">{t('menuBuilder.review.startingFrom')}</p>
-                          <p className="text-base font-serif text-[#1f1f1f] truncate"><AnimatedTotal value={getTotalPrice()} format={formatTotalCompact} /></p>
+                          <p className="text-base font-serif text-[#1f1f1f] truncate">{totalPrice != null ? <AnimatedTotal value={totalPrice} format={formatTotalCompact} /> : '…'}</p>
                         </div>
                       )}
 
@@ -1472,5 +1545,6 @@ export default function MenuBuilder() {
       </div>
     </section>
     </MotionConfig>
+    </PricesProvider>
   );
 }

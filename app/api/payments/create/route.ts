@@ -7,12 +7,34 @@ import { OFFICE_EMAIL } from '@/lib/mailer';
 import { contractMenu } from '@/lib/quote';
 import { priceSelection } from '@/lib/quote-server';
 import { toPublicPrices } from '@/lib/price-config';
+import { getTranslation } from '@/utils/translations';
 import { cleanLine, cleanText, isValidEmail, isValidPhone, isIsoDate, isHhMm, clientIp, rateLimit, tooManyRequests } from '@/lib/security';
 import { signReturn } from '@/lib/gate';
 import { getBookingCountsByDate, isCalendarConfigured, BOOKING_CAPACITY_PER_DAY } from '@/lib/appleCalendar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+/** The customer's service choices, as Dutch labels for the contract. */
+function contractService(sel: {
+  coffeeLuxe: boolean;
+  cookiesLuxe: boolean;
+  tableExtras: string[];
+  teaShow: string;
+  cookieBuffet: boolean;
+}) {
+  const nl = (key: string, fallback: string) => {
+    const v = getTranslation('nl', key);
+    return typeof v === 'string' && v ? v : fallback;
+  };
+  return {
+    coffee: sel.coffeeLuxe ? 'Luxe koffie' : 'Standaard koffie',
+    cookies: sel.cookiesLuxe ? 'Luxe Marokkaanse koekjes' : "Lila's Moroccan Sweets",
+    extras: sel.tableExtras.map((id) => nl(`menuBuilder.extras.items.${id}`, id)),
+    teaShow: nl(`menuBuilder.extras.teaShows.${sel.teaShow}`, 'Marokkaanse theeshow'),
+    cookieBuffet: sel.cookieBuffet,
+  };
+}
 
 function isPublicUrl(url: string): boolean {
   try {
@@ -152,6 +174,7 @@ export async function POST(request: NextRequest) {
           menu: contractMenu(quote.items),
           decoration: sel.decoration,
           decorationCost: quote.decoration,
+          service: contractService(sel),
           total: chargedTotal,
           deposit,
           prices: toPublicPrices(prices),

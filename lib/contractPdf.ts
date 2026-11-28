@@ -30,6 +30,14 @@ export type DecorationStyle =
   | 'royal' | 'beldi' | 'ballroom' | 'gisprkuid' | 'mosaic' | 'lghrib'
   | 'red' | 'royalblue' | 'royalgreen' | 'blue' | 'pink' | 'black';
 
+export interface ContractService {
+  coffee: string; // e.g. "Standaard koffie" / "Luxe koffie"
+  cookies: string; // e.g. "Lila's Moroccan Sweets" / "Luxe Marokkaanse koekjes"
+  extras: string[]; // per-guest table extras / soups
+  teaShow: string; // chosen tea show
+  cookieBuffet: boolean;
+}
+
 export interface ContractBooking {
   customer: {
     firstName: string;
@@ -50,6 +58,8 @@ export interface ContractBooking {
   /** Selected dishes per course (already translated names). */
   menu: { hapjes: string[]; voorgerecht: string[]; hoofdgerecht: string[]; nagerecht: string[] };
   decoration: DecorationStyle | null;
+  /** Service choices from the builder (already translated, Dutch). */
+  service?: ContractService;
   /** Decoration tables × per-table price (already inside `total`). */
   decorationCost?: DecorationCost | null;
   total: number; // final estimated total, INCLUDING BTW
@@ -292,9 +302,11 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
   w.para(
     'Wij verzorgen de entreetafel inclusief accessoires, gevulde dadels met walnoot en glaasjes melk. Uw gasten worden ontvangen in de feestzaal. Tot aan het diner staan Jus d’Orange en water op de tafels. Nadat de gasten binnen zijn zal de bediening Marokkaanse thee uitserveren.'
   );
-  w.row('Koffie:', 'Standaard Koffie');
+  const sv = b.service;
+  w.row('Koffie:', sv?.coffee || 'Standaard koffie');
   w.row('Frisdrank:', 'Onbeperkte service tijdens diner');
-  w.row('Marokkaanse koekjes:', "Lila's Moroccan Sweets");
+  w.row('Marokkaanse koekjes:', sv?.cookies || "Lila's Moroccan Sweets");
+  if (sv?.teaShow) w.row('Theeshow:', sv.teaShow);
   w.spacer(4);
   w.subheading('Hapjes');
   (b.menu.hapjes.length ? b.menu.hapjes : ['—']).forEach((h) => w.bullet(h));
@@ -308,6 +320,12 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
   w.row('Nagerecht:', b.menu.nagerecht.join(', ') || '—');
   w.para('Een onbeperkte service van ons assortiment frisdranken (Cola, Sprite, Ginger ale en sinaasappelsap).');
   w.spacer(2);
+  if (sv && (sv.extras.length || sv.cookieBuffet)) {
+    w.subheading("Extra's");
+    sv.extras.forEach((x) => w.bullet(x));
+    if (sv.cookieBuffet) w.bullet('Koekjesbuffet (5 koekjes p.p.)');
+    w.spacer(2);
+  }
   w.subheading('Decoratie');
   w.para('De zaal staat volledig opgedekt voor u klaar met ons tafelzilver en prachtig servies met Marokkaanse invloeden. Zie bijlage I voor gedetailleerde info over de decoratie.');
   w.subheading('Bijzonderheden');
@@ -338,37 +356,11 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
     w.spacer(4);
   }
 
-  // Generic breakdown within the chosen style. PLACEHOLDER values
-  // ("nader te bepalen") until the office confirms items per style.
-  const DECOR_DETAILS: [string, [string, string][]][] = [
-    ['Tafeldecoratie', [
-      ['Tafelkleed', 'nader te bepalen'],
-      ['Kaarsen', 'nader te bepalen'],
-      ['Servetten', 'nader te bepalen'],
-      ['Centrepieces', 'nader te bepalen'],
-    ]],
-    ['Servies', [
-      ['Servies', 'nader te bepalen'],
-      ['Onderborden', 'nader te bepalen'],
-      ['Bestek', 'nader te bepalen'],
-      ['Glazen', 'nader te bepalen'],
-    ]],
-    ['Sfeeraankleding', [
-      ['Collectie', 'nader te bepalen'],
-      ['Entreetafel', 'nader te bepalen'],
-      ['Bruidstaarttafel', 'nader te bepalen'],
-      ['Zaalaankleding', 'nader te bepalen'],
-    ]],
-  ];
-
-  DECOR_DETAILS.forEach(([label, rows]) => {
-    w.subheading(label);
-    rows.forEach(([k, val]) => w.row(`${k}:`, val));
-    w.spacer(4);
-  });
-
+  if (!b.decoration) {
+    w.para('Er is nog geen decoratiestijl gekozen; deze wordt met u afgestemd.');
+  }
   w.para(
-    'De entreetafel en bruidstaarttafel worden door ons gedecoreerd. Bovenstaande invulling wordt definitief afgestemd op de gekozen stijl.'
+    'Tafeldecoratie, servies en sfeeraankleding (inclusief entreetafel en bruidstaarttafel) worden binnen de gekozen stijl samen met u definitief ingevuld.'
   );
 
   // ---- PAGE 4 — OVEREENKOMST -------------------------------------------
@@ -484,6 +476,7 @@ export function buildContractBooking(input: {
   venue?: string;
   menu: ContractBooking['menu'];
   decoration: ContractBooking['decoration'];
+  service?: ContractService;
   decorationCost?: DecorationCost | null;
   total: number;
   deposit: number;
@@ -501,6 +494,7 @@ export function buildContractBooking(input: {
     venue: input.venue,
     menu: input.menu,
     decoration: input.decoration,
+    service: input.service,
     decorationCost: input.decorationCost ?? null,
     total: input.total,
     deposit: input.deposit,
@@ -540,8 +534,15 @@ export function sampleBooking(): ContractBooking {
       hoofdgerecht: ["Lila's Gold Dal'a"],
       nagerecht: ['Grand Lila Dessert'],
     },
-    decoration: 'classic',
-    decorationCost: getDecorationCost('classic', 200, prices),
+    decoration: 'flower',
+    decorationCost: getDecorationCost('flower', 200, prices),
+    service: {
+      coffee: 'Luxe koffie',
+      cookies: "Lila's Moroccan Sweets",
+      extras: ['Macarons op tafel', 'Harira'],
+      teaShow: 'Jbala theeshow by Yassine Jbilo',
+      cookieBuffet: true,
+    },
     total,
     deposit: getDepositAmount(total, prices),
     vatRate: prices.vatRate,

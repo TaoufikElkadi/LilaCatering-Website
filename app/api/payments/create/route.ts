@@ -86,11 +86,17 @@ export async function POST(request: NextRequest) {
     if (!(await rateLimit('pay:email', email.toLowerCase(), 3, 86400))) return tooManyRequests();
 
     // Refuse dates that are already fully booked.
+    // Best-effort: if the calendar is unreachable (e.g. expired iCloud app
+    // password) the payment still goes through — the office confirms dates anyway.
     if (isCalendarConfigured()) {
-      const day = new Date(`${eventDate}T12:00:00Z`);
-      const counts = await getBookingCountsByDate(new Date(day.getTime() - 86400000), new Date(day.getTime() + 86400000));
-      if ((counts[eventDate] ?? 0) >= BOOKING_CAPACITY_PER_DAY) {
-        return NextResponse.json({ error: 'date_full' }, { status: 409 });
+      try {
+        const day = new Date(`${eventDate}T12:00:00Z`);
+        const counts = await getBookingCountsByDate(new Date(day.getTime() - 86400000), new Date(day.getTime() + 86400000));
+        if ((counts[eventDate] ?? 0) >= BOOKING_CAPACITY_PER_DAY) {
+          return NextResponse.json({ error: 'date_full' }, { status: 409 });
+        }
+      } catch (e) {
+        console.error('[payments/create] capacity check skipped, calendar unavailable:', e);
       }
     }
     const safeEventType = cleanLine(eventType, 80);

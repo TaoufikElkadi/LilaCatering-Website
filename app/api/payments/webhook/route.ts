@@ -92,8 +92,19 @@ export async function POST(request: NextRequest) {
       // Idempotency gate: the deterministic uid already exists on a replay, so
       // nothing below (contract, emails) runs twice. Other failures throw, and
       // the 500 makes Mollie retry later.
-      const written = await createBookingObject(uid, ics);
+      let written: 'created' | 'exists' | 'failed';
+      try {
+        written = await createBookingObject(uid, ics);
+      } catch (e) {
+        // Calendar down (e.g. expired iCloud app password): don't block the
+        // contract/emails — log loudly so the office books it by hand.
+        console.error('[webhook] CALENDAR WRITE FAILED — book manually:', payment.id, eventDate, name, e);
+        written = 'failed';
+      }
       if (written === 'exists') return NextResponse.json({ ok: true });
+      if (written === 'failed' && !(await rateLimit('webhook:processed', payment.id, 1, 365 * 86400))) {
+        return NextResponse.json({ ok: true }); // already processed on an earlier attempt
+      }
     } else if (!(await rateLimit('webhook:processed', payment.id, 1, 365 * 86400))) {
       return NextResponse.json({ ok: true }); // no calendar: best-effort once-only guard
     }

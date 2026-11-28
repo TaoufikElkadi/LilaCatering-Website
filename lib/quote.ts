@@ -1,3 +1,4 @@
+import { getTranslatedMenuItem } from '@/utils/translations';
 // The customer's builder selection, as sent to the server, and the server-side
 // recomputation of the estimated total from it. The browser never computes the
 // total itself (the guest multiplier is secret): it asks POST /api/quote, and
@@ -227,6 +228,8 @@ export function venueFromPlace(label: string, place: { lat: number; lon: number;
 
 /** Contract menu grouped by course, built from server-side dish data. */
 export function contractMenu(items: MenuItem[]) {
-  const by = (c: MenuCategory) => items.filter((i) => i.category === c).map((i) => i.name);
+  // The contract is Dutch: use the Dutch dish names (menuData holds English).
+  const nlName = (i: MenuItem) => getTranslatedMenuItem('nl', i.id)?.name || i.name;
+  const by = (c: MenuCategory) => items.filter((i) => i.category === c).map(nlName);
   return { hapjes: by('appetizer'), voorgerecht: by('starter'), hoofdgerecht: by('main'), nagerecht: by('dessert') };
 }

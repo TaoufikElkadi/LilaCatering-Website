@@ -194,7 +194,7 @@ export default function Hero() {
   const eventOptions = L.eventOptions[lang];
 
   return (
-    <section data-hero className="relative h-[80svh] min-h-[600px] sm:h-[118vh] sm:min-h-[780px] w-full overflow-hidden bg-[#F6F0E8] sm:bg-black text-white">
+    <section data-hero className="relative h-[80svh] min-h-[600px] sm:h-[118vh] sm:min-h-[780px] w-full overflow-hidden bg-[#ebe6dc] sm:bg-black text-white">
       {/* Background video. On phones the hero is 80% of the screen: a shorter
           box crops less of the landscape reel (more of each scene visible),
           and only its last few px melt into the cream of the next section. */}
@@ -239,7 +239,7 @@ export default function Hero() {
           className="absolute inset-x-0 bottom-0 hidden h-[30vh] pointer-events-none sm:block"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(246,240,232,0) 0%, rgba(246,240,232,0.18) 22%, rgba(246,240,232,0.55) 48%, rgba(246,240,232,0.86) 72%, #F6F0E8 100%)',
+              'linear-gradient(to bottom, rgba(235,230,220,0) 0%, rgba(235,230,220,0.18) 22%, rgba(235,230,220,0.55) 48%, rgba(235,230,220,0.86) 72%, #ebe6dc 100%)',
           }}
         />
       </div>

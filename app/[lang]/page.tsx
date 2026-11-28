@@ -18,10 +18,11 @@ export const revalidate = 60;
 //   loading: () => <div className="h-32 bg-[#f7f3ec]" />,
 // });
 
-const Craft = dynamic(() => import('@/components/Craft'), {
-  ssr: true,
-  loading: () => <div className="h-96 bg-[#f7f3ec]" />,
-});
+// Removed for now (owner, 2026-11-28): "Van Marokko naar uw tafel" section.
+// const Craft = dynamic(() => import('@/components/Craft'), {
+//   ssr: true,
+//   loading: () => <div className="h-96 bg-[#f7f3ec]" />,
+// });
 
 // Retired: the Craft section above now carries this copy (same kicker, headline,
 // description and the same three pillars). Component kept for its dish carousel.
@@ -89,7 +90,6 @@ export default async function Home() {
           seam, art that crosses the boundaries), so they are NOT wrapped in
           <Reveal>: fading a whole section would flash a band of page
           background at its edges. Each section animates its own content. */}
-      <Craft />
       <Services />
       {/* z-10: the iftar art bleeds past the band onto the sections above and
           below, so this wrapper has to paint over both. */}

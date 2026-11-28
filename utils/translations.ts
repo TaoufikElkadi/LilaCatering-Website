@@ -183,6 +183,15 @@ const translations: Record<Lang, TranslationTree> = {
       title: 'Trusted by Prestigious Brands',
       description: "Delivering exceptional catering experiences to the world's most discerning clients",
     },
+    ourStorySection: {
+      title: 'Our Story',
+      paragraphs: [
+        'Lila Catering was born from a deep love for Moroccan cuisine and hospitality. What began with family dinners has grown into a catering service through which we share the rich flavours and traditions of Morocco, for every occasion.',
+        'With authentic recipes, high-quality ingredients and an eye for detail, we create culinary experiences that bring people together.',
+      ],
+      cta: 'More about us',
+      imageAlt: 'Chef garnishing Moroccan dishes beside a tajine, under brass lanterns',
+    },
     craft: {
       kicker: 'Authentically Moroccan',
       title: 'From Morocco to your table.',
@@ -1103,6 +1112,15 @@ const translations: Record<Lang, TranslationTree> = {
       title: 'La Confiance des Marques Prestigieuses',
       description: 'Offrant des expériences traiteur exceptionnelles aux clients les plus exigeants du monde',
     },
+    ourStorySection: {
+      title: 'Notre histoire',
+      paragraphs: [
+        "Lila Catering est né d'un profond amour pour la cuisine et l'hospitalité marocaines. Ce qui a commencé par des dîners en famille est devenu un service traiteur grâce auquel nous partageons les riches saveurs et traditions du Maroc, pour chaque occasion.",
+        "Avec des recettes authentiques, des ingrédients de grande qualité et le souci du détail, nous créons des expériences culinaires qui rassemblent.",
+      ],
+      cta: 'En savoir plus',
+      imageAlt: 'Chef dressant des plats marocains à côté d’un tajine, sous des lanternes en laiton',
+    },
     craft: {
       kicker: 'Authentiquement marocain',
       title: 'Du Maroc à votre table.',
@@ -2022,6 +2040,15 @@ const translations: Record<Lang, TranslationTree> = {
       kicker: 'Onze partners',
       title: 'Vertrouwd door vertrouwde bedrijven',
       description: 'Wij verzorgen uitzonderlijke catering voor de meest veeleisende klanten',
+    },
+    ourStorySection: {
+      title: 'Ons verhaal',
+      paragraphs: [
+        'Lila Catering is ontstaan vanuit een diepe liefde voor de Marokkaanse keuken en gastvrijheid. Wat begon met familiediners, is uitgegroeid tot een cateringservice waarmee we de rijke smaken en tradities van Marokko delen, voor iedere gelegenheid.',
+        'Met authentieke recepten, hoogwaardige ingrediënten en oog voor detail creëren we culinaire ervaringen die verbinden.',
+      ],
+      cta: 'Meer over ons',
+      imageAlt: 'Kok die Marokkaanse gerechten afwerkt naast een tajine, onder koperen lantaarns',
     },
     craft: {
       kicker: 'Authentiek Marokkaans',

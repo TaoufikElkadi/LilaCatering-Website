@@ -399,6 +399,28 @@ html[data-intro='play'] body { overflow: hidden; }
   95%, 100% { opacity: 0; transform: scale(0.6) rotate(15deg); }
 }
 
+.zellige-star { overflow: visible; }
+.zellige-star-outline {
+  fill: #f8efdf;
+  fill-opacity: 0;
+  stroke: #c19a5b;
+  stroke-width: 2.5;
+  stroke-linejoin: miter;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+.zellige-star-tile { transform-box: fill-box; transform-origin: center; opacity: 0; }
+.zellige-star.is-playing .zellige-star-outline { animation: lilaIntroOutline 3.2s 0.2s ease-in-out infinite; }
+.zellige-star.is-playing .zellige-star-tile {
+  animation: lilaIntroTile 3.2s ease-in-out infinite;
+  animation-delay: calc(0.2s + var(--d, 0s));
+}
+@media (prefers-reduced-motion: reduce) {
+  .zellige-star .zellige-star-outline { animation: none; opacity: 1; stroke-dashoffset: 0; fill-opacity: 1; }
+  .zellige-star .zellige-star-tile { animation: none; opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lila-intro-panel { animation: none; clip-path: none; }
   .lila-intro-logo { animation: none; transform: none; }

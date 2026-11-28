@@ -32,9 +32,11 @@ interface MenuCardProps {
   onSelect: (item: MenuItem) => void;
   /** When true and not selected, the card is locked (e.g. appetizer cap reached). */
   disabled?: boolean;
+  /** Separate women/men menu: the dish is chosen for the other group ("Bij mannen"). */
+  otherGroupHint?: { label: string; color: string } | null;
 }
 
-const MenuCard = memo(function MenuCard({ item: baseItem, isSelected, onSelect, disabled = false }: MenuCardProps) {
+const MenuCard = memo(function MenuCard({ item: baseItem, isSelected, onSelect, disabled = false, otherGroupHint = null }: MenuCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
   const { t, lang } = useLanguage();
   // Live surcharge from the price store (menuData's value is only the default).
@@ -164,8 +166,25 @@ const MenuCard = memo(function MenuCard({ item: baseItem, isSelected, onSelect, 
         <div className={`relative flex flex-1 flex-col p-5 sm:p-6 ${horizontal ? 'sm:order-1' : ''}`}>
           {/* Name + tiny kicker */}
           <div className="relative space-y-2">
-            <span className="block text-[9px] sm:text-[10px] uppercase tracking-[0.3em] text-[#b39256]">
-              {t(`menuBuilder.subCategories.${item.subCategory}`) || t(`menuBuilder.categories.${item.category}`)}
+            <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className={`block text-[9px] sm:text-[10px] uppercase tracking-[0.3em] text-[#b39256] ${otherGroupHint ? 'whitespace-nowrap' : ''}`}>
+                {t(`menuBuilder.subCategories.${item.subCategory}`) || t(`menuBuilder.categories.${item.category}`)}
+              </span>
+              <AnimatePresence initial={false}>
+                {otherGroupHint && (
+                  <motion.span
+                    key="other-group"
+                    initial={{ opacity: 0, x: 6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.25 }}
+                    className="inline-flex shrink-0 items-center gap-1.5 text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-[#8a8275]"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: otherGroupHint.color }} aria-hidden="true" />
+                    {otherGroupHint.label}
+                  </motion.span>
+                )}
+              </AnimatePresence>
             </span>
             <h3 className="text-lg sm:text-xl lg:text-[1.4rem] font-serif uppercase tracking-[0.06em] sm:tracking-[0.08em] text-[#1f1f1f] leading-[1.15]">
               {item.name}

@@ -35,6 +35,13 @@ interface OfferteData {
   /** Live public prices for the line items and the footer text. */
   prices: PublicPrices;
   lang?: Lang;
+  /**
+   * Separate women/men menu. When set, each course lists the women's and the
+   * men's dishes with their own portion counts (selectedItems = the union).
+   */
+  split?: { women: number; men: number; womenItems: MenuItem[]; menItems: MenuItem[] } | null;
+  /** Separate decoration per group (each with its own tables); replaces `decoration` when set. */
+  decorationSplit?: { label: string; count: number; id: DecorationSelection; cost: DecorationCost | null }[] | null;
 }
 
 // NOTE: jsPDF's built-in fonts (helvetica / times) only cover WinAnsi. Never put
@@ -189,7 +196,12 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     doc.setFontSize(12);
     const valueLines = cols.map((c) => doc.splitTextToSize(c.value, c.w - 10) as string[]);
     const maxLines = Math.max(...valueLines.map((l) => l.length));
-    const boxH = 15 + (maxLines - 1) * 5;
+    const splitGuests = data.split
+      ? t('menuBuilder.pdf.splitGuests')
+          .replace('{women}', String(data.split.women))
+          .replace('{men}', String(data.split.men))
+      : '';
+    const boxH = 15 + (maxLines - 1) * 5 + (splitGuests ? 4 : 0);
     doc.setFillColor(...C.cream);
     doc.rect(M_X, y, CONTENT_W, boxH, 'F');
     doc.setFillColor(...C.gold);
@@ -209,6 +221,12 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
       doc.setFontSize(12);
       doc.setTextColor(...C.ink);
       doc.text(valueLines[i], x + 6, y + 11);
+      if (i === 2 && splitGuests) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.setTextColor(...C.muted);
+        doc.text(splitGuests, x + 6, y + 15.5);
+      }
       x += c.w;
     });
     y += boxH + 6;
@@ -267,11 +285,49 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
   // - included: per-guest shows the "included" label, total € 0,00
   // - flatFee:  one-time fee, not multiplied by guests
   // - normal:   per-guest = surcharge, total = surcharge × guests
-  const buildDishRow = (item: MenuItem): string[] => {
+  const buildDishRow = (item: MenuItem, guests: number = data.guestCount): string[] => {
     if (item.included) return [item.name, item.description, t('menuBuilder.pdf.included'), money(0)];
     const fee = dishSurcharge(item, data.prices);
     if (item.flatFee) return [item.name, item.description, `${money(fee)} (1×)`, money(fee)];
-    return [item.name, item.description, money(fee), money(fee * data.guestCount)];
+    return [item.name, item.description, money(fee), money(fee * guests)];
+  };
+
+  // Separate women/men menu: a small gold label row above each group's dishes
+  // ("VROUWEN · 60 GASTEN"), with that group's portion count in the totals.
+  const guestsWord = t('menuBuilder.guestCount.guests').toLowerCase();
+  const groupLabelRow = (label: string, count: number): RowInput => [
+    {
+      content: `${label} · ${count} ${guestsWord}`.toUpperCase(),
+      colSpan: 4,
+      styles: {
+        font: 'helvetica',
+        fontStyle: 'bold',
+        fontSize: 6.5,
+        textColor: C.goldText,
+        fillColor: C.cream,
+        cellPadding: { top: 1.8, bottom: 1.8, left: 2, right: 2 },
+        lineWidth: 0,
+      },
+    },
+  ];
+  // Flat-fee dishes are charged once for the whole event, so with a split they
+  // are listed only in the first group that has them.
+  const splitCourseRows = (cat: MenuCategory): RowInput[] => {
+    const sp = data.split!;
+    const w = sp.womenItems.filter((i) => i.category === cat);
+    const m = sp.menItems.filter((i) => i.category === cat);
+    const same = w.length === m.length && w.every((i) => m.some((x) => x.id === i.id));
+    if (same) {
+      return w.length ? [groupLabelRow(t('menuBuilder.split.both'), data.guestCount), ...w.map((i) => buildDishRow(i))] : [];
+    }
+    const flatInW = new Set(w.filter((i) => i.flatFee).map((i) => i.id));
+    const rows: RowInput[] = [];
+    if (w.length) rows.push(groupLabelRow(t('menuBuilder.split.women'), sp.women), ...w.map((i) => buildDishRow(i, sp.women)));
+    const mRows = m.map((i) =>
+      i.flatFee && flatInW.has(i.id) ? [i.name, i.description, '–', '–'] : buildDishRow(i, sp.men)
+    );
+    if (m.length) rows.push(groupLabelRow(t('menuBuilder.split.men'), sp.men), ...mRows);
+    return rows;
   };
 
   // Every course that has selections is shown, in menu order; any item with an
@@ -283,13 +339,15 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     { cat: 'dessert', label: t('menuBuilder.pdf.desserts') },
   ];
   const known = new Set<string>(COURSES.map((c) => c.cat));
-  const groups = COURSES.map((c) => ({
+  const groups: { label: string; rows: RowInput[] }[] = COURSES.map((c) => ({
     label: c.label,
-    items: data.selectedItems.filter((i) => i.category === c.cat),
+    rows: data.split
+      ? splitCourseRows(c.cat)
+      : data.selectedItems.filter((i) => i.category === c.cat).map((i) => buildDishRow(i)),
   }));
   const other = data.selectedItems.filter((i) => !known.has(i.category));
-  if (other.length) groups.push({ label: t('menuBuilder.pdf.menuSelection'), items: other });
-  const menuGroups = groups.filter((g) => g.items.length > 0);
+  if (other.length) groups.push({ label: t('menuBuilder.pdf.menuSelection'), rows: other.map((i) => buildDishRow(i)) });
+  const menuGroups = groups.filter((g) => g.rows.length > 0);
 
   const dishHead = [
     t('menuBuilder.pdf.tableHeaders.dish'),
@@ -299,17 +357,17 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
   ];
 
   if (menuGroups.length > 0) {
-    const firstRows = Math.min(menuGroups[0].items.length, 2);
+    const firstRows = Math.min(menuGroups[0].rows.length, 2);
     ensureSpace(4 + SECTION_H + COURSE_H + HEAD_EST + firstRows * ROW_EST);
     sectionTitle(t('menuBuilder.pdf.menuSelection'));
     menuGroups.forEach((g, gi) => {
       // Keep the course title together with (at least) its first two dishes.
-      const movedToNewPage = ensureSpace(3 + COURSE_H + HEAD_EST + Math.min(g.items.length, 2) * ROW_EST);
+      const movedToNewPage = ensureSpace(3 + COURSE_H + HEAD_EST + Math.min(g.rows.length, 2) * ROW_EST);
       if (gi > 0) y += 3;
       // Column headings once at the top of the menu, and again at the top of a page.
       const withHead = gi === 0 || movedToNewPage;
       courseTitle(g.label, withHead);
-      runTable(baseTable(dishHead, g.items.map(buildDishRow), withHead));
+      runTable(baseTable(dishHead, g.rows, withHead));
     });
     y += 7;
   }
@@ -377,7 +435,26 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
   }
 
   // Decoration — tables × per-table price ('included' = €0, 'onrequest' quoted by the office).
-  if (data.decoration) {
+  const decorationRow = (id: NonNullable<DecorationSelection>, dc: DecorationCost | null | undefined, group?: string) => {
+    let desc = t('menuBuilder.pdf.extras.decoration') + (group ? ` · ${group}` : '');
+    let amount = t('menuBuilder.pdf.included');
+    if (dc && typeof dc.perTable === 'number') {
+      desc += '\n' + fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, data.prices, {
+        tables: dc.tables,
+        price: money(dc.perTable),
+      });
+      amount = money(dc.fee);
+    } else if (dc?.perTable === 'onrequest') {
+      amount = t('menuBuilder.decoration.onRequestShort');
+    }
+    extrasRows.push([t(`menuBuilder.decoration.collections.${id}.name`), desc, '–', amount]);
+  };
+  if (data.decorationSplit) {
+    const guestsWord = t('menuBuilder.guestCount.guests').toLowerCase();
+    data.decorationSplit.forEach((g) => {
+      if (g.id) decorationRow(g.id, g.cost, `${g.label} (${g.count} ${guestsWord})`);
+    });
+  } else if (data.decoration) {
     const dc = data.decorationCost;
     let desc = t('menuBuilder.pdf.extras.decoration');
     let amount = t('menuBuilder.pdf.included');

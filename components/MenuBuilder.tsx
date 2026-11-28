@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, Fragment, type React
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig, animate, useMotionValue, useTransform, useAnimationControls } from 'framer-motion';
 import dynamic from 'next/dynamic';
-import { X, Soup, Snowflake, ArrowRight } from 'lucide-react';
+import { X, Soup, Snowflake, ArrowRight, Copy, Check } from 'lucide-react';
 import Image from 'next/image';
 import { menuItems, MenuItem, MenuCategory, MenuSubCategory } from '@/data/menuData';
 import {
@@ -19,7 +19,7 @@ import type { PublicPrices } from '@/lib/price-config';
 import type { PlaceResult } from '@/lib/geocode';
 import MenuCard from './MenuCard';
 import EventTypeSelector, { EventType } from './EventTypeSelector';
-import GuestCountSelector from './GuestCountSelector';
+import GuestCountSelector, { WOMEN_COLOR, MEN_COLOR } from './GuestCountSelector';
 import LocationSelector from './LocationSelector';
 import ServiceSelector from './ExtrasSelector';
 import DecorationSelector, {
@@ -41,6 +41,11 @@ import { smoothScrollTo, getLenis } from '@/lib/lenis';
 const BookingActions = dynamic(() => import('./BookingActions'), { ssr: false });
 
 type FlowStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+// Separate women/men menu: which group's dishes a course step is editing.
+type MenuGroup = 'women' | 'men';
+
+const COURSE_ORDER: MenuCategory[] = ['appetizer', 'starter', 'main', 'dessert'];
+const byCourse = (a: MenuItem, b: MenuItem) => COURSE_ORDER.indexOf(a.category) - COURSE_ORDER.indexOf(b.category);
 type StepKind = 'event' | 'date' | 'time' | 'location' | 'guests' | 'starterTemp' | 'menu' | 'service' | 'decor' | 'review';
 
 // Starter temperature: cold = salads, hot = pastilla + soups.
@@ -172,10 +177,17 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     });
   }, [lang]);
 
-  // Update selectedItems with translated names when language changes
+  // Separate women/men menu (optional, off by default). When on, selectedItems
+  // holds the women's dishes and menItems the men's; when off, selectedItems is
+  // the one menu for everyone and menItems is unused.
+  const [splitMenu, setSplitMenu] = useState(false);
+  const [menItems, setMenItems] = useState<MenuItem[]>([]);
+  const [activeGroup, setActiveGroup] = useState<MenuGroup>('women');
+
+  // Update the selected dishes with translated names when language changes
   useEffect(() => {
-    setSelectedItems((prevItems) => {
-      return prevItems.map((item) => {
+    const translate = (prevItems: MenuItem[]) =>
+      prevItems.map((item) => {
         const translation = getTranslatedMenuItem(lang, item.id);
         if (translation) {
           return {
@@ -189,7 +201,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         }
         return item;
       });
-    });
+    setSelectedItems(translate);
+    setMenItems(translate);
   }, [lang]);
 
   // Flow state
@@ -212,15 +225,19 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     setMenCount(m);
     setGuestCount(womenCount + m);
   }, [womenCount]);
+  // Split only applies while both groups have guests.
+  const splitOn = splitMenu && womenCount > 0 && menCount > 0;
   const [coffeeLuxe, setCoffeeLuxe] = useState<boolean>(false);
   const [cookiesLuxe, setCookiesLuxe] = useState<boolean>(false);
   const [tableExtras, setTableExtras] = useState<TableExtraId[]>([]);
   const [teaShow, setTeaShow] = useState<TeaShowId>('standard');
   const [cookieBuffet, setCookieBuffet] = useState<boolean>(false);
   const [decoration, setDecoration] = useState<DecorationSelection>(null);
-  const selectDecoration = useCallback((id: DecorationCollectionId) => {
-    setDecoration(id);
-  }, []);
+  // Split menu: the men's own warm/cold starter choice and decoration collection
+  // (starterTemp / decoration then hold the women's).
+  const [starterTempMen, setStarterTempMen] = useState<StarterTemp | null>(null);
+  const [decorationMen, setDecorationMen] = useState<DecorationSelection>(null);
+
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [eventStart, setEventStart] = useState<string>(DEFAULT_EVENT_START);
   const [eventEnd, setEventEnd] = useState<string>(DEFAULT_EVENT_END);
@@ -354,6 +371,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const REVIEW_STEP = (STEP_DEFS.find((d) => d.kind === 'review')?.step ?? TOTAL_STEPS) as FlowStep;
   const currentDef = STEP_DEFS[currentStep - 1];
   const activeMenuCategory: MenuCategory | null = currentDef.kind === 'menu' ? currentDef.category! : null;
+  // With a split menu, the course / warm-cold / decoration steps edit one group at a time.
+  const isMenActive = splitOn && activeGroup === 'men';
+  const activeStarterTemp = isMenActive ? starterTempMen : starterTemp;
 
   // Persist the offerte so a Mollie payment round-trip can restore it verbatim.
   useEffect(() => {
@@ -366,6 +386,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           womenCount, menCount,
           selectedItems, coffeeLuxe, cookiesLuxe, tableExtras, teaShow, cookieBuffet,
           decoration, selectedLocation, locationUnknown, starterTemp,
+          splitMenu, menItems, starterTempMen, decorationMen,
         })
       );
     } catch {
@@ -376,6 +397,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     womenCount, menCount,
     selectedItems, coffeeLuxe, cookiesLuxe, tableExtras, teaShow, cookieBuffet,
     decoration, selectedLocation, locationUnknown, starterTemp, paidReturn,
+    splitMenu, menItems, starterTempMen, decorationMen,
   ]);
 
   // On return from Mollie (?paid=1): restore the offerte, jump to the review in
@@ -396,6 +418,10 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         if (typeof s.womenCount === 'number') setWomenCount(s.womenCount);
         if (typeof s.menCount === 'number') setMenCount(s.menCount);
         if (Array.isArray(s.selectedItems)) setSelectedItems(s.selectedItems);
+        setSplitMenu(s.splitMenu === true);
+        if (Array.isArray(s.menItems)) setMenItems(s.menItems);
+        setStarterTempMen(s.starterTempMen ?? null);
+        setDecorationMen(s.decorationMen ?? null);
         setCoffeeLuxe(!!s.coffeeLuxe);
         setCookiesLuxe(!!s.cookiesLuxe);
         if (Array.isArray(s.tableExtras)) setTableExtras(s.tableExtras);
@@ -439,8 +465,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const activeSubCategories = (() => {
     if (!activeMenuCategory) return [];
     const subs = subCategoryMap[activeMenuCategory];
-    if (activeMenuCategory === 'starter' && starterTemp) {
-      const allowed = STARTER_TEMP_SUBS[starterTemp];
+    if (activeMenuCategory === 'starter' && activeStarterTemp) {
+      const allowed = STARTER_TEMP_SUBS[activeStarterTemp];
       return subs.filter((s) => allowed.includes(s));
     }
     return subs;
@@ -449,6 +475,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // Reset the sub-category filter whenever the step changes.
   useEffect(() => {
     setSelectedSubCategory(null);
+    setActiveGroup('women');
   }, [currentStep]);
 
   const filteredItems = useMemo(() => {
@@ -457,8 +484,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     const items = translatedMenuItems.filter((item) => {
       if (item.category !== activeMenuCategory) return false;
       // Starters are gated by the chosen temperature first.
-      if (activeMenuCategory === 'starter' && starterTemp) {
-        if (!STARTER_TEMP_SUBS[starterTemp].includes(item.subCategory as MenuSubCategory)) return false;
+      if (activeMenuCategory === 'starter' && activeStarterTemp) {
+        if (!STARTER_TEMP_SUBS[activeStarterTemp].includes(item.subCategory as MenuSubCategory)) return false;
       }
       if (selectedSubCategory) {
         return item.subCategory === selectedSubCategory;
@@ -473,7 +500,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         subOrder.indexOf(b.subCategory as MenuSubCategory)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [translatedMenuItems, activeMenuCategory, selectedSubCategory, starterTemp]);
+  }, [translatedMenuItems, activeMenuCategory, selectedSubCategory, activeStarterTemp]);
 
   // "Populair": the admin's picks for this course (same starter-temperature
   // gate), in menu order. Shown as an extra group above the regular list while
@@ -483,12 +510,12 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     const popular = new Set(prices.popularDishIds);
     return translatedMenuItems.filter((item) => {
       if (item.category !== activeMenuCategory || !popular.has(item.id)) return false;
-      if (activeMenuCategory === 'starter' && starterTemp) {
-        return STARTER_TEMP_SUBS[starterTemp].includes(item.subCategory as MenuSubCategory);
+      if (activeMenuCategory === 'starter' && activeStarterTemp) {
+        return STARTER_TEMP_SUBS[activeStarterTemp].includes(item.subCategory as MenuSubCategory);
       }
       return true;
     });
-  }, [translatedMenuItems, activeMenuCategory, selectedSubCategory, starterTemp, prices.popularDishIds]);
+  }, [translatedMenuItems, activeMenuCategory, selectedSubCategory, activeStarterTemp, prices.popularDishIds]);
 
   // Hapjes (appetizers) are capped at 2 selections — 2 basic hapjes are included.
   const APPETIZER_MAX = 2;
@@ -506,12 +533,46 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // MenuCards don't all re-render on every pick.
   const selectedItemsRef = useRef(selectedItems);
   selectedItemsRef.current = selectedItems;
+  const menItemsRef = useRef(menItems);
+  menItemsRef.current = menItems;
+
+  const activeGroupRef = useRef<MenuGroup>(activeGroup);
+  activeGroupRef.current = activeGroup;
+  const starterTempRef = useRef(starterTemp);
+  starterTempRef.current = starterTemp;
+  const starterTempMenRef = useRef(starterTempMen);
+  starterTempMenRef.current = starterTempMen;
+  const decorationRef = useRef(decoration);
+  decorationRef.current = decoration;
+  const decorationMenRef = useRef(decorationMen);
+  decorationMenRef.current = decorationMen;
+
+  // Split: after a group completes its choice, glide over to the other group if
+  // it still needs one; once both are done, optionally move on to the next step.
+  const afterGroupPick = useCallback((doneFor: (g: MenuGroup) => boolean, advance: boolean) => {
+    const from = activeGroupRef.current;
+    const other: MenuGroup = from === 'women' ? 'men' : 'women';
+    if (!doneFor(other)) {
+      scheduleAdvance(
+        () => activeGroupRef.current === from && doneFor(from) && !doneFor(other),
+        () => {
+          setActiveGroup(other);
+          scrollToBuilder();
+        }
+      );
+    } else if (advance) {
+      scheduleAdvance(() => activeGroupRef.current === from && doneFor(from) && doneFor(other));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSelectItem = useCallback((item: MenuItem) => {
-    const selectedItems = selectedItemsRef.current;
+    const listRef = isMenActive ? menItemsRef : selectedItemsRef;
+    const setList = isMenActive ? setMenItems : setSelectedItems;
+    const selectedItems = listRef.current;
     const isRemoval = selectedItems.some((i) => i.id === item.id);
 
-    setSelectedItems((prev) => {
+    setList((prev) => {
       const exists = prev.find((i) => i.id === item.id);
       if (exists) return prev.filter((i) => i.id !== item.id);
       if (item.category === 'appetizer') {
@@ -530,31 +591,140 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     const newCount = currentCount + 1;
     if (newCount >= COURSE_THRESHOLDS[activeMenuCategory]) {
       const category = activeMenuCategory;
-      scheduleAdvance(
-        () => selectedItemsRef.current.filter((i) => i.category === category).length >= COURSE_THRESHOLDS[category]
-      );
+      const done = (list: MenuItem[]) =>
+        list.filter((i) => i.category === category).length >= COURSE_THRESHOLDS[category];
+      if (!splitOn) {
+        scheduleAdvance(() => done(selectedItemsRef.current));
+      } else {
+        afterGroupPick((g) => done(g === 'men' ? menItemsRef.current : selectedItemsRef.current), true);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentDef.kind, activeMenuCategory]);
+  }, [currentDef.kind, activeMenuCategory, isMenActive, splitOn]);
 
-  const selectedIds = useMemo(() => new Set(selectedItems.map((i) => i.id)), [selectedItems]);
+  // "Zelfde als vrouwen / mannen": copy the other group's dishes for this course.
+  const copyFromOtherGroup = useCallback(() => {
+    if (!activeMenuCategory) return;
+    const cat = activeMenuCategory;
+    const source = (isMenActive ? selectedItemsRef.current : menItemsRef.current).filter((i) => i.category === cat);
+    (isMenActive ? setMenItems : setSelectedItems)((prev) => [...prev.filter((i) => i.category !== cat), ...source]);
+    // Copying the starters copies the warm/cold choice they belong to.
+    if (cat === 'starter') {
+      if (isMenActive) setStarterTempMen(starterTempRef.current);
+      else setStarterTemp(starterTempMenRef.current);
+    }
+  }, [activeMenuCategory, isMenActive]);
 
-  const appetizerCount = selectedItems.filter((i) => i.category === 'appetizer').length;
+  // Copy the other group's warm/cold choice (drops this group's starters that no longer fit).
+  const copyStarterTempFromOther = useCallback(() => {
+    const temp = isMenActive ? starterTempRef.current : starterTempMenRef.current;
+    if (!temp) return;
+    const allowed = STARTER_TEMP_SUBS[temp];
+    const keep = (items: MenuItem[]) =>
+      items.filter((i) => i.category !== 'starter' || allowed.includes(i.subCategory as MenuSubCategory));
+    if (isMenActive) {
+      setMenItems(keep);
+      setStarterTempMen(temp);
+    } else {
+      setSelectedItems(keep);
+      setStarterTemp(temp);
+    }
+  }, [isMenActive]);
+
+  // Decoration: one collection, or one per group with a split menu.
+  const selectDecoration = useCallback((id: DecorationCollectionId) => {
+    if (!splitOn) {
+      setDecoration(id);
+      return;
+    }
+    if (isMenActive) {
+      setDecorationMen(id);
+      decorationMenRef.current = id;
+    } else {
+      setDecoration(id);
+      decorationRef.current = id;
+    }
+    // Glide to the other group if it has no collection yet (no auto-advance, as before).
+    afterGroupPick((g) => (g === 'men' ? decorationMenRef.current : decorationRef.current) != null, false);
+  }, [splitOn, isMenActive, afterGroupPick]);
+
+  const copyDecorationFromOther = useCallback(() => {
+    if (isMenActive) setDecorationMen(decorationRef.current);
+    else setDecoration(decorationMenRef.current);
+  }, [isMenActive]);
+
+  const handleSplitMenuChange = useCallback((on: boolean) => {
+    // Turning it on starts the men from the current menu, so nothing is lost;
+    // turning it off keeps the women's menu as the menu for everyone.
+    if (on) {
+      setMenItems(selectedItemsRef.current);
+      setStarterTempMen(starterTempRef.current);
+      setDecorationMen(decorationRef.current);
+    }
+    setSplitMenu(on);
+  }, []);
+
+  // A group dropped to 0 guests: back to one menu (the remaining group's).
+  useEffect(() => {
+    if (!splitMenu || (womenCount > 0 && menCount > 0)) return;
+    if (womenCount === 0 && menCount > 0) {
+      setSelectedItems(menItemsRef.current);
+      setStarterTemp(starterTempMenRef.current);
+      setDecoration(decorationMenRef.current);
+    }
+    setSplitMenu(false);
+  }, [splitMenu, womenCount, menCount]);
+
+  // The list the course step is editing (the men's while their tab is active).
+  const activeItems = isMenActive ? menItems : selectedItems;
+  const selectedIds = useMemo(() => new Set(activeItems.map((i) => i.id)), [activeItems]);
+  // Dishes chosen for the OTHER group (a quiet hint on the cards).
+  const otherIds = useMemo(
+    () => (splitOn ? new Set((isMenActive ? selectedItems : menItems).map((i) => i.id)) : null),
+    [splitOn, isMenActive, selectedItems, menItems]
+  );
+  const otherHint = useMemo(
+    () =>
+      isMenActive
+        ? { label: t('menuBuilder.split.alsoWomen'), color: WOMEN_COLOR }
+        : { label: t('menuBuilder.split.alsoMen'), color: MEN_COLOR },
+    [isMenActive, t]
+  );
+
+  const appetizerCount = activeItems.filter((i) => i.category === 'appetizer').length;
 
   // Selected dishes with their live surcharge (review lines + offerte PDF).
   const pricedSelectedItems = useMemo(
     () => selectedItems.map((i) => withLivePrice(i, prices)),
     [selectedItems, prices]
   );
+  const pricedMenItems = useMemo(() => menItems.map((i) => withLivePrice(i, prices)), [menItems, prices]);
+  // With a split: every dish either group has (each once), in course order.
+  const pricedAllItems = useMemo(() => {
+    if (!splitOn) return pricedSelectedItems;
+    const seen = new Set(pricedSelectedItems.map((i) => i.id));
+    return [...pricedSelectedItems, ...pricedMenItems.filter((i) => !seen.has(i.id))].sort(byCourse);
+  }, [splitOn, pricedSelectedItems, pricedMenItems]);
 
   // Decoration: tables × per-table price (inside the total, shown in the review).
   const decorationCost = getDecorationCost(decoration, guestCount, prices);
+  // Split: each group's collection with its own tables (ceil(group / guestsPerTable)).
+  const decorationGroups = useMemo(
+    () =>
+      splitOn
+        ? ([
+            { g: 'women', label: t('menuBuilder.split.women'), count: womenCount, color: WOMEN_COLOR, id: decoration, cost: getDecorationCost(decoration, womenCount, prices) },
+            { g: 'men', label: t('menuBuilder.split.men'), count: menCount, color: MEN_COLOR, id: decorationMen, cost: getDecorationCost(decorationMen, menCount, prices) },
+          ] as const)
+        : null,
+    [splitOn, t, womenCount, menCount, decoration, decorationMen, prices]
+  );
 
   // The selection itself: the server computes the total from it (part of the
   // pricing is server-only), both for this live total and again at checkout.
   const quoteSelection = useMemo(
     () => ({
-      dishIds: selectedItems.map((i) => i.id),
+      dishIds: splitOn ? pricedAllItems.map((i) => i.id) : selectedItems.map((i) => i.id),
       guestCount,
       coffeeLuxe,
       cookiesLuxe,
@@ -567,8 +737,20 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         : selectedLocation.isPartner
         ? { kind: 'partner' as const, name: selectedLocation.partnerName ?? '' }
         : { kind: 'place' as const, placeId: selectedLocation.placeId ?? '', label: selectedLocation.label },
+      // Only with a split menu; without it the payload is exactly as before.
+      ...(splitOn
+        ? {
+            split: true as const,
+            women: womenCount,
+            men: menCount,
+            dishIdsWomen: selectedItems.map((i) => i.id),
+            dishIdsMen: menItems.map((i) => i.id),
+            decorationWomen: decoration,
+            decorationMen,
+          }
+        : {}),
     }),
-    [selectedItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, locationUnknown, selectedLocation]
+    [selectedItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, locationUnknown, selectedLocation, splitOn, pricedAllItems, womenCount, menCount, menItems, decorationMen]
   );
   const quoteKey = JSON.stringify(quoteSelection);
 
@@ -617,7 +799,10 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     downloadOffertePDF({
       eventType: selectedEventType,
       eventDate: selectedDate,
-      selectedItems: pricedSelectedItems,
+      selectedItems: pricedAllItems,
+      split: splitOn
+        ? { women: womenCount, men: menCount, womenItems: pricedSelectedItems, menItems: pricedMenItems }
+        : null,
       guestCount,
       coffeeLuxe,
       cookiesLuxe,
@@ -626,6 +811,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       teaShow,
       decoration,
       decorationCost,
+      decorationSplit: decorationGroups
+        ? decorationGroups.map(({ label, count, id, cost }) => ({ label, count, id, cost }))
+        : null,
       venueName: locationUnknown ? t('menuBuilder.location.unknownShort') : selectedLocation?.label,
       transportFee,
       transportOnRequest: locationUnknown,
@@ -634,7 +822,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       prices,
       lang,
     });
-  }, [selectedDate, selectedEventType, pricedSelectedItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, decorationCost, selectedLocation, locationUnknown, transportFee, totalPrice, prices, lang, t]);
+  }, [selectedDate, selectedEventType, pricedAllItems, splitOn, womenCount, menCount, pricedSelectedItems, pricedMenItems, guestCount, coffeeLuxe, cookiesLuxe, tableExtras, cookieBuffet, teaShow, decoration, decorationCost, decorationGroups, selectedLocation, locationUnknown, transportFee, totalPrice, prices, lang, t]);
 
   // Step index of the last course (Desserts) — leaving it requires ≥1 dish.
   // Last course (dessert) step — derived so it survives step reordering.
@@ -644,11 +832,16 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     if (currentDef.kind === 'event') return selectedEventType !== null;
     if (currentDef.kind === 'date') return selectedDate !== '';
     if (currentDef.kind === 'location') return locationUnknown || selectedLocation !== null;
-    if (currentDef.kind === 'starterTemp') return starterTemp !== null;
+    if (currentDef.kind === 'starterTemp') return starterTemp !== null && (!splitOn || starterTempMen !== null);
     // Decoration: a tier must be chosen for every component.
-    if (currentDef.kind === 'decor') return isDecorationComplete(decoration);
-    // Same rule for every event type: at least one dish before continuing.
-    if (currentStep === LAST_COURSE_STEP) return selectedItems.length > 0;
+    if (currentDef.kind === 'decor') {
+      return isDecorationComplete(decoration) && (!splitOn || isDecorationComplete(decorationMen));
+    }
+    // Same rule for every event type: at least one dish before continuing
+    // (with a split menu: for each group).
+    if (currentStep === LAST_COURSE_STEP) {
+      return selectedItems.length > 0 && (!splitOn || menItems.length > 0);
+    }
     return true;
   };
 
@@ -665,9 +858,20 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   }, [canNextNow, nextPulse]);
 
   const getValidationMessage = () => {
-    if (currentStep === LAST_COURSE_STEP && selectedItems.length === 0) {
-      return t('menuBuilder.validation.atLeastOne');
+    // Split warm/cold or decoration: once one group has chosen, name the other.
+    if (splitOn && (currentDef.kind === 'starterTemp' || currentDef.kind === 'decor')) {
+      const [w, m] = currentDef.kind === 'starterTemp' ? [starterTemp, starterTempMen] : [decoration, decorationMen];
+      if (w && !m) return t('menuBuilder.split.needChoiceMen');
+      if (m && !w) return t('menuBuilder.split.needChoiceWomen');
+      return null;
     }
+    if (currentStep !== LAST_COURSE_STEP) return null;
+    if (splitOn) {
+      if (selectedItems.length === 0) return t('menuBuilder.split.needWomen');
+      if (menItems.length === 0) return t('menuBuilder.split.needMen');
+      return null;
+    }
+    if (selectedItems.length === 0) return t('menuBuilder.validation.atLeastOne');
     return null;
   };
 
@@ -700,7 +904,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     // EVERY piece of state that gating reads must be a dep — otherwise the button
     // enables (disabled= reads fresh) but the click runs a stale check and no-ops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStep, scrollToBuilder, selectedEventType, selectedItems, guestCount, selectedDate, selectedLocation, locationUnknown, starterTemp, decoration]);
+  }, [currentStep, scrollToBuilder, selectedEventType, selectedItems, menItems, splitOn, guestCount, selectedDate, selectedLocation, locationUnknown, starterTemp, decoration, starterTempMen, decorationMen]);
 
   const handlePrevStep = useCallback(() => {
     if (currentStep > 1) {
@@ -720,10 +924,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // still on the step the choice was made on (a quick manual "Volgende" in the
   // meantime must not advance twice). `stillValid` is re-checked when the pause
   // ends, so undoing the choice during it cancels the advance.
-  const scheduleAdvance = useCallback((stillValid: () => boolean = () => true) => {
+  // `action` replaces the step advance (e.g. switching to the men's menu).
+  const scheduleAdvance = useCallback((stillValid: () => boolean = () => true, action?: () => void) => {
     const from = currentStepRef.current;
     window.setTimeout(() => {
-      if (currentStepRef.current === from && stillValid()) advanceStepRef.current();
+      if (currentStepRef.current === from && stillValid()) (action ?? advanceStepRef.current)();
     }, AUTO_ADVANCE_MS);
   }, []);
 
@@ -783,17 +988,35 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // Choosing hot/cold for the starter: drop any already-selected starters that
   // don't match the new temperature, then advance to the starter dishes.
   const handleStarterTempSelect = useCallback((temp: StarterTemp) => {
+    if (splitOn) {
+      // Split: this group's own warm/cold choice; drop its starters that don't fit.
+      const allowed = STARTER_TEMP_SUBS[temp];
+      const keep = (items: MenuItem[]) =>
+        items.filter((i) => i.category !== 'starter' || allowed.includes(i.subCategory as MenuSubCategory));
+      if (isMenActive) {
+        if (starterTempMenRef.current !== temp) setMenItems(keep);
+        setStarterTempMen(temp);
+        starterTempMenRef.current = temp;
+      } else {
+        if (starterTempRef.current !== temp) setSelectedItems(keep);
+        setStarterTemp(temp);
+        starterTempRef.current = temp;
+      }
+      afterGroupPick((g) => (g === 'men' ? starterTempMenRef.current : starterTempRef.current) != null, true);
+      return;
+    }
     setStarterTemp((prev) => {
       if (prev !== temp) {
         const allowed = STARTER_TEMP_SUBS[temp];
-        setSelectedItems((items) =>
-          items.filter((i) => i.category !== 'starter' || allowed.includes(i.subCategory as MenuSubCategory))
-        );
+        const keep = (items: MenuItem[]) =>
+          items.filter((i) => i.category !== 'starter' || allowed.includes(i.subCategory as MenuSubCategory));
+        setSelectedItems(keep);
+        setMenItems(keep);
       }
       return temp;
     });
     scheduleAdvance();
-  }, [scheduleAdvance]);
+  }, [scheduleAdvance, splitOn, isMenActive, afterGroupPick]);
 
   // Picking a venue moves the flow forward automatically, mirroring the event
   // type / date steps. Ticking "venue unknown" is an equally valid answer, so it
@@ -854,37 +1077,147 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
   // Chosen decoration collection (single selection), shown in the review/offerte:
   // "30 tafels × €65 = €1.950", or "inbegrepen" / "op aanvraag".
-  const decorationPriceText = (() => {
-    if (!decoration || !decorationCost) return '';
-    if (decorationCost.perTable === 'included') return decorationPriceLabel(decoration, t, prices, lang);
-    if (decorationCost.perTable === 'onrequest') return t('menuBuilder.decoration.onRequestShort');
+  const decorationPriceTextFor = (id: DecorationSelection, cost: typeof decorationCost) => {
+    if (!id || !cost) return '';
+    if (cost.perTable === 'included') return decorationPriceLabel(id, t, prices, lang);
+    if (cost.perTable === 'onrequest') return t('menuBuilder.decoration.onRequestShort');
     const line = fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, prices, {
-      tables: decorationCost.tables,
-      price: formatPriceText(lang, decorationCost.perTable),
+      tables: cost.tables,
+      price: formatPriceText(lang, cost.perTable),
     });
-    return `${line} = ${formatEuro(decorationCost.fee)}`;
-  })();
-  const decorationLines = decoration
-    ? [`${t(`menuBuilder.decoration.collections.${decoration}.name`)} (${decorationPriceText})`]
+    return `${line} = ${formatEuro(cost.fee)}`;
+  };
+  const decorationLineFor = (id: DecorationSelection, cost: typeof decorationCost) =>
+    id ? `${t(`menuBuilder.decoration.collections.${id}.name`)} (${decorationPriceTextFor(id, cost)})` : '';
+  // Split: "Vrouwen (60): Flower Collection (6 tafels × €65 = €390)" per group.
+  const decorationLines = decorationGroups
+    ? decorationGroups
+        .filter((g) => g.id)
+        .map((g) => `${g.label} (${g.count}): ${decorationLineFor(g.id, g.cost)}`)
+    : decoration
+    ? [decorationLineFor(decoration, decorationCost)]
     : [];
 
   // Compact text offerte used in booking emails / calendar invites.
   const offerteSummary = (() => {
     const eventName = selectedEventType ? t(`menuBuilder.eventType.types.${selectedEventType}.name`) : '';
     const dishes = selectedItems.map((i) => i.name).join(', ');
+    // Split menu: one line per group, LAST — the summary may be truncated for
+    // Mollie, and the office rebuilds the group menus from the dish ids anyway.
+    const groupLines = splitOn
+      ? [
+          `${t('menuBuilder.split.women')} (${womenCount}): ${[...selectedItems].sort(byCourse).map((i) => i.name).join(', ')}`,
+          `${t('menuBuilder.split.men')} (${menCount}): ${[...menItems].sort(byCourse).map((i) => i.name).join(', ')}`,
+        ]
+      : [];
     return [
       `${eventName} · ${guestCount} ${t('menuBuilder.guestCount.guests')} (${womenCount} ${t('menuBuilder.guestCount.womenWord')} / ${menCount} ${t('menuBuilder.guestCount.menWord')}) · ${selectedDate}`,
       timesSummary ? `${t('menuBuilder.eventTime.title')}: ${timesSummary}` : '',
-      dishes ? `Menu: ${dishes}` : '',
+      !splitOn && dishes ? `Menu: ${dishes}` : '',
       serviceSummary,
       decorationLines.length
-        ? `${t('menuBuilder.review.decorationLabel')}: ${decorationLines.join(', ')}`
+        ? `${t('menuBuilder.review.decorationLabel')}: ${decorationLines.join(decorationGroups ? '; ' : ', ')}`
         : '',
       totalPrice != null ? `${t('menuBuilder.review.estimatedTotal')}: ${formatEuro(totalPrice)}` : '',
+      ...groupLines,
     ]
       .filter(Boolean)
       .join('\n');
   })();
+
+  // ---- Women / men switch in a course header (split menu only) --------------
+  // Shared by the course steps, the warm/cold step and the decoration step:
+  // `badge` is each group's progress, `canCopy`/`onCopy` the "Zelfde als …" action.
+  const renderGroupSwitch = ({
+    badge,
+    canCopy,
+    onCopy,
+    ariaLabel = t('menuBuilder.split.menuFor'),
+  }: {
+    badge: (g: MenuGroup) => { text: ReactNode; filled: boolean };
+    canCopy: boolean;
+    onCopy: () => void;
+    ariaLabel?: string;
+  }) => {
+    const groups: { g: MenuGroup; label: string; count: number; color: string }[] = [
+      { g: 'women', label: t('menuBuilder.split.women'), count: womenCount, color: WOMEN_COLOR },
+      { g: 'men', label: t('menuBuilder.split.men'), count: menCount, color: MEN_COLOR },
+    ];
+    const active = groups.find((x) => x.g === activeGroup) ?? groups[0];
+    const other = groups.find((x) => x.g !== activeGroup) ?? groups[1];
+    const groupWord = t(`menuBuilder.guestCount.${active.g === 'women' ? 'womenWord' : 'menWord'}`);
+    return (
+      <div className="flex flex-col items-center gap-3 pt-2">
+        <div
+          role="tablist"
+          aria-label={ariaLabel}
+          className="grid w-full max-w-[440px] grid-cols-2 gap-1 border border-[#dcc8a4] bg-white/50 p-1"
+        >
+          {groups.map(({ g, label, count, color }) => {
+            const isActive = g === activeGroup;
+            const b = badge(g);
+            return (
+              <button
+                key={g}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveGroup(g)}
+                className={`relative flex min-h-[46px] items-center justify-center gap-2 px-2 sm:px-3 text-[11px] uppercase tracking-[0.18em] sm:tracking-[0.22em] transition-colors duration-300 ${
+                  isActive ? 'text-white' : 'text-[#6c655b] hover:text-[#1f1f1f]'
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId="menu-group-fill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 bg-[#9E7F57] shadow-[0_8px_20px_-10px_rgba(110,80,40,0.8)]"
+                  />
+                )}
+                <span className="relative h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                <span className="relative">{label}</span>
+                <span className={`relative font-serif text-[14px] normal-case tracking-normal ${isActive ? 'text-white/80' : 'text-[#a8824a]'}`}>
+                  {count}
+                </span>
+                <span
+                  className={`relative ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] tracking-normal tabular-nums ${
+                    isActive ? 'bg-white/20 text-white' : b.filled ? 'bg-[#C19A5B]/15 text-[#8a6a45]' : 'border border-[#dcc8a4] text-[#a89e8d]'
+                  }`}
+                >
+                  {b.text}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px] font-light text-[#6c655b]">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={active.g}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2 }}
+            >
+              {t('menuBuilder.split.choosingFor')
+                .replace('{group}', groupWord)
+                .replace('{count}', String(active.count))}
+            </motion.span>
+          </AnimatePresence>
+          {canCopy && (
+            <button
+              type="button"
+              onClick={onCopy}
+              className="inline-flex min-h-[32px] items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-[#a8824a] underline decoration-[#C19A5B]/40 underline-offset-4 transition-colors hover:text-[#1f1f1f] hover:decoration-[#C19A5B]"
+            >
+              <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {t(other.g === 'women' ? 'menuBuilder.split.copyFromWomen' : 'menuBuilder.split.copyFromMen')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   // ---- Step content (shared by desktop inline layout and mobile flow) -------
   const renderStepContent = () => (
@@ -907,6 +1240,18 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               <p className="mt-4 font-display text-[11px] sm:text-[13px] uppercase tracking-[0.28em] text-[#3d3630]">
                 {t('menuBuilder.starterTemp.subtitle')}
               </p>
+              {splitOn && (
+                <div className="mt-6">
+                  {renderGroupSwitch({
+                    badge: (g) => {
+                      const temp = g === 'men' ? starterTempMen : starterTemp;
+                      return { text: temp ? t(`menuBuilder.starterTemp.${temp}.name`) : '–', filled: temp != null };
+                    },
+                    canCopy: (isMenActive ? starterTemp : starterTempMen) != null && starterTemp !== starterTempMen,
+                    onCopy: copyStarterTempFromOther,
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 max-w-5xl mx-auto">
@@ -914,7 +1259,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                 { temp: 'hot' as StarterTemp, Icon: Soup, image: '/images/dishes/lila-hermitage-kippastilla.jpg' },
                 { temp: 'cold' as StarterTemp, Icon: Snowflake, image: '/images/dishes/lila-luxe-saladismo.jpg' },
               ]).map(({ temp, Icon, image }) => {
-                const isSelected = starterTemp === temp;
+                const isSelected = activeStarterTemp === temp;
                 return (
                   <motion.button
                     key={temp}
@@ -944,6 +1289,12 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
                       {/* Content panel */}
                       <div className="relative flex flex-col items-center justify-center text-center gap-3.5 p-6 sm:p-8">
+                        {splitOn && (isMenActive ? starterTemp : starterTempMen) === temp && (
+                          <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#8a8275]">
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: otherHint.color }} aria-hidden="true" />
+                            {otherHint.label}
+                          </span>
+                        )}
                         <span className={`flex items-center justify-center w-16 h-16 rounded-full transition-colors ${isSelected ? 'bg-[#C19A5B] text-white' : 'bg-[#f0e7d4] text-[#a8824a] group-hover:text-[#1f1f1f]'}`}>
                           <Icon className="w-7 h-7" strokeWidth={1.75} />
                         </span>
@@ -975,6 +1326,23 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
             {/* Course title */}
             <div className="text-center space-y-4 mb-8 sm:mb-10">
               <StepTitle>{t(`menuBuilder.categories.${activeMenuCategory}`)}</StepTitle>
+              {splitOn &&
+                (() => {
+                  const cat = activeMenuCategory;
+                  const inCourse = (items: MenuItem[]) => items.filter((i) => i.category === cat);
+                  const mine = inCourse(activeItems);
+                  const theirs = inCourse(isMenActive ? selectedItems : menItems);
+                  return renderGroupSwitch({
+                    badge: (g) => {
+                      const n = inCourse(g === 'men' ? menItems : selectedItems).length;
+                      return { text: cat === 'appetizer' ? `${n}/${APPETIZER_MAX}` : n, filled: n > 0 };
+                    },
+                    canCopy:
+                      theirs.length > 0 &&
+                      !(mine.length === theirs.length && mine.every((i) => theirs.some((x) => x.id === i.id))),
+                    onCopy: copyFromOtherGroup,
+                  });
+                })()}
               {activeMenuCategory === 'appetizer' && (
                 <div className="flex flex-col items-center gap-2.5 pt-1">
                   <p className="text-sm text-[#6c655b] font-light">
@@ -1060,6 +1428,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                         isSelected={selectedIds.has(item.id)}
                         onSelect={handleSelectItem}
                         disabled={item.category === 'appetizer' && appetizerCount >= APPETIZER_MAX}
+                        otherGroupHint={otherIds?.has(item.id) ? otherHint : null}
                       />
                     </motion.div>
                   ))}
@@ -1087,6 +1456,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                       isSelected={selectedIds.has(item.id)}
                       onSelect={handleSelectItem}
                       disabled={item.category === 'appetizer' && appetizerCount >= APPETIZER_MAX}
+                      otherGroupHint={otherIds?.has(item.id) ? otherHint : null}
                     />
                   </motion.div>
                 ))}
@@ -1111,6 +1481,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               men={menCount}
               onWomenChange={handleWomenChange}
               onMenChange={handleMenChange}
+              splitMenu={splitMenu}
+              onSplitMenuChange={handleSplitMenuChange}
             />
           </div>
         </motion.div>
@@ -1142,7 +1514,26 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {currentDef.kind === 'decor' && (
         <motion.div key="step-5" {...stepMotion}>
           <div className="py-2 sm:py-6">
-            <DecorationSelector selection={decoration} onSelect={selectDecoration} />
+            <DecorationSelector
+              selection={isMenActive ? decorationMen : decoration}
+              onSelect={selectDecoration}
+              {...(splitOn
+                ? {
+                    groupKey: activeGroup,
+                    otherSelection: isMenActive ? decoration : decorationMen,
+                    otherHint,
+                    header: renderGroupSwitch({
+                      ariaLabel: t('menuBuilder.split.decorFor'),
+                      badge: (g) => {
+                        const chosen = (g === 'men' ? decorationMen : decoration) != null;
+                        return { text: chosen ? <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" /> : '–', filled: chosen };
+                      },
+                      canCopy: (isMenActive ? decoration : decorationMen) != null && decoration !== decorationMen,
+                      onCopy: copyDecorationFromOther,
+                    }),
+                  }
+                : {})}
+            />
           </div>
         </motion.div>
       )}
@@ -1223,6 +1614,41 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
                     <div className="border-b border-[#e6ddd0] pb-3 sm:pb-4">
                       <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-2 sm:mb-3">{t('menuBuilder.review.menuSelectionLabel')}</p>
+                      {splitOn ? (
+                        <div className="grid sm:grid-cols-2 gap-5 sm:gap-8">
+                          {([
+                            { g: 'women', label: t('menuBuilder.split.women'), count: womenCount, color: WOMEN_COLOR, items: pricedSelectedItems },
+                            { g: 'men', label: t('menuBuilder.split.men'), count: menCount, color: MEN_COLOR, items: pricedMenItems },
+                          ] as const).map(({ g, label, count, color, items }) => (
+                            <div key={g}>
+                              <p className="flex items-center gap-2 pb-2 mb-2 border-b border-[#e6ddd0] text-[11px] uppercase tracking-[0.2em] text-[#1f1f1f]">
+                                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
+                                {label}
+                                <span className="text-[#8a8275] tracking-[0.12em]">· {count} {t('menuBuilder.guestCount.guests').toLowerCase()}</span>
+                              </p>
+                              <div className="space-y-2">
+                                {[...items].sort(byCourse).map((item) => (
+                                  <div key={item.id} className="flex justify-between items-start gap-2">
+                                    <p className="flex-1 min-w-0 text-sm text-[#1f1f1f] font-light">{item.name}</p>
+                                    <p className="text-sm text-[#1f1f1f] flex-shrink-0">
+                                      {item.included
+                                        ? t('menuBuilder.review.included')
+                                        : item.flatFee
+                                        ? `${formatEuro(item.surcharge)} ${t('menuBuilder.review.flatFee')}`
+                                        : `+${formatEuro(item.surcharge)}`}
+                                    </p>
+                                  </div>
+                                ))}
+                                <p className="text-xs text-[#8a8275] pt-1">
+                                  {items.length === 1
+                                    ? t('menuBuilder.review.itemsSelected').replace('{count}', '1')
+                                    : t('menuBuilder.review.itemsSelectedPlural').replace('{count}', String(items.length))}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
                       <div className="space-y-2 sm:space-y-3">
                         {pricedSelectedItems.map((item) => (
                           <div key={item.id} className="flex justify-between items-start gap-2">
@@ -1245,6 +1671,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                             : t('menuBuilder.review.itemsSelectedPlural').replace('{count}', String(selectedItems.length))}
                         </p>
                       </div>
+                      )}
                     </div>
 
                     {/* Service & decoration */}
@@ -1255,7 +1682,21 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                       </div>
                       <div>
                         <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.decorationLabel')}</p>
+                        {decorationGroups ? (
+                          <div className="space-y-1">
+                            {decorationGroups.map((g) => (
+                              <p key={g.g} className="flex items-baseline gap-2 text-xs sm:text-sm text-[#1f1f1f]">
+                                <span className="relative -top-px w-1.5 h-1.5 shrink-0 rounded-full" style={{ backgroundColor: g.color }} aria-hidden="true" />
+                                <span>
+                                  <span className="text-[#8a8275]">{g.label}:</span>{' '}
+                                  {g.id ? decorationLineFor(g.id, g.cost) : t('menuBuilder.decoration.noneSelected')}
+                                </span>
+                              </p>
+                            ))}
+                          </div>
+                        ) : (
                         <p className="text-xs sm:text-sm text-[#1f1f1f]">{decorationLines.length ? decorationLines.join(', ') : t('menuBuilder.decoration.noneSelected')}</p>
+                        )}
                       </div>
                     </div>
 
@@ -1281,7 +1722,23 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
                     {/* Pricing breakdown */}
                     <div className="space-y-1.5 sm:space-y-2">
-                      {decorationCost && typeof decorationCost.perTable === 'number' && decorationCost.fee > 0 && (
+                      {decorationGroups?.map((g) =>
+                        g.cost && typeof g.cost.perTable === 'number' && g.cost.fee > 0 ? (
+                          <div key={g.g} className="flex items-center justify-between gap-3">
+                            <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275]">
+                              {t('menuBuilder.review.decorationLabel')} · {g.label}{' '}
+                              <span className="normal-case tracking-normal">
+                                ({fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, prices, {
+                                  tables: g.cost.tables,
+                                  price: formatPriceText(lang, g.cost.perTable),
+                                })})
+                              </span>
+                            </p>
+                            <p className="text-sm text-[#1f1f1f] shrink-0">{formatEuro(g.cost.fee)}</p>
+                          </div>
+                        ) : null
+                      )}
+                      {!decorationGroups && decorationCost && typeof decorationCost.perTable === 'number' && decorationCost.fee > 0 && (
                         <div className="flex items-center justify-between gap-3">
                           <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275]">
                             {t('menuBuilder.review.decorationLabel')}{' '}
@@ -1520,7 +1977,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     <div className="flex items-center justify-between mb-3">
                       <span className="flex items-baseline gap-1.5">
                         <span className="font-serif text-xl leading-none text-[#C19A5B]">{String(currentStep).padStart(2, '0')}</span>
-                        <span className="text-[10px] tracking-[0.25em] text-[#b3a892]">/ {String(TOTAL_STEPS).padStart(2, '0')} · {stepLabels[currentStep - 1].label}</span>
+                        <span className="text-[10px] tracking-[0.25em] text-[#b3a892]">/ {String(TOTAL_STEPS).padStart(2, '0')} · {stepLabels[currentStep - 1].label}{splitOn && (activeMenuCategory || currentDef.kind === 'starterTemp' || currentDef.kind === 'decor') ? ` · ${t(`menuBuilder.split.${activeGroup}`)}` : ''}</span>
                       </span>
                       <button
                         onClick={() => setMobileOpen(false)}

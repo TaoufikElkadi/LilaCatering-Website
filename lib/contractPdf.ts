@@ -38,6 +38,17 @@ export interface ContractService {
   cookieBuffet: boolean;
 }
 
+export type ContractMenu = { hapjes: string[]; voorgerecht: string[]; hoofdgerecht: string[]; nagerecht: string[] };
+export interface ContractMenuSplit {
+  women: number;
+  men: number;
+  womenMenu: ContractMenu;
+  menMenu: ContractMenu;
+  /** Each group's decoration collection + its tables × price (split decoration). */
+  womenDecoration?: { id: DecorationStyle | null; cost: DecorationCost | null } | null;
+  menDecoration?: { id: DecorationStyle | null; cost: DecorationCost | null } | null;
+}
+
 export interface ContractBooking {
   customer: {
     firstName: string;
@@ -56,7 +67,9 @@ export interface ContractBooking {
   guestCount: number;
   venue?: string; // location label
   /** Selected dishes per course (already translated names). */
-  menu: { hapjes: string[]; voorgerecht: string[]; hoofdgerecht: string[]; nagerecht: string[] };
+  menu: ContractMenu;
+  /** Separate women/men menu (per-group dishes per course); null/absent = one menu for everyone. */
+  menuSplit?: ContractMenuSplit | null;
   decoration: DecorationStyle | null;
   /** Service choices from the builder (already translated, Dutch). */
   service?: ContractService;
@@ -280,7 +293,12 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
   );
   w.spacer(2);
   w.row('Datum evenement:', `${b.eventDateLabel}${timeRange}`);
-  w.row('Aantal gasten:', `${b.guestCount} personen`);
+  w.row(
+    'Aantal gasten:',
+    b.menuSplit
+      ? `${b.guestCount} personen (${b.menuSplit.women} vrouwen, ${b.menuSplit.men} mannen)`
+      : `${b.guestCount} personen`
+  );
   w.row('Reserveringsnummer:', b.reservationNumber);
   if (b.optionDateLabel) w.row('Optiedatum:', `${b.optionDateLabel} (vervaldatum offerte)`);
   w.spacer(4);
@@ -308,16 +326,41 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
   w.row('Marokkaanse koekjes:', sv?.cookies || "Lila's Moroccan Sweets");
   if (sv?.teaShow) w.row('Theeshow:', sv.teaShow);
   w.spacer(4);
+  const ms = b.menuSplit;
+  // A course is shown per group only when the two groups' dishes differ.
+  const same = (a: string[], c: string[]) => a.length === c.length && a.every((x) => c.includes(x));
+  const womenLabel = ms ? `Vrouwen (${ms.women}):` : '';
+  const menLabel = ms ? `Mannen (${ms.men}):` : '';
   w.subheading('Hapjes');
-  (b.menu.hapjes.length ? b.menu.hapjes : ['—']).forEach((h) => w.bullet(h));
+  if (ms && !same(ms.womenMenu.hapjes, ms.menMenu.hapjes)) {
+    w.para(womenLabel, { bold: true, gap: 1 });
+    (ms.womenMenu.hapjes.length ? ms.womenMenu.hapjes : ['—']).forEach((h) => w.bullet(h));
+    w.para(menLabel, { bold: true, gap: 1 });
+    (ms.menMenu.hapjes.length ? ms.menMenu.hapjes : ['—']).forEach((h) => w.bullet(h));
+  } else {
+    (b.menu.hapjes.length ? b.menu.hapjes : ['—']).forEach((h) => w.bullet(h));
+  }
   w.spacer(2);
   w.subheading('Diner');
   w.para(
     `Een uitgebreid diner zal worden verzorgd voor ${b.guestCount} personen. Het diner bevat traditionele invloeden uit de Marokkaanse keuken en bestaat uit de volgende gerechten:`
   );
-  w.row('Voorgerecht:', b.menu.voorgerecht.join(', ') || '—');
-  w.row('Hoofdgerecht:', b.menu.hoofdgerecht.join(', ') || '—');
-  w.row('Nagerecht:', b.menu.nagerecht.join(', ') || '—');
+  if (ms) {
+    w.para(
+      `De vrouwen (${ms.women}) en de mannen (${ms.men}) hebben ieder een eigen menu. Waar een gang voor beide groepen gelijk is, staat deze één keer vermeld.`
+    );
+  }
+  const course = (label: string, key: keyof ContractMenu) => {
+    if (ms && !same(ms.womenMenu[key], ms.menMenu[key])) {
+      w.row(label, `${womenLabel} ${ms.womenMenu[key].join(', ') || '—'}`);
+      w.row('', `${menLabel} ${ms.menMenu[key].join(', ') || '—'}`);
+    } else {
+      w.row(label, b.menu[key].join(', ') || '—');
+    }
+  };
+  course('Voorgerecht:', 'voorgerecht');
+  course('Hoofdgerecht:', 'hoofdgerecht');
+  course('Nagerecht:', 'nagerecht');
   w.para('Een onbeperkte service van ons assortiment frisdranken (Cola, Sprite, Ginger ale en sinaasappelsap).');
   w.spacer(2);
   if (sv && (sv.extras.length || sv.cookieBuffet)) {
@@ -337,10 +380,35 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
   w.pageBreak();
   w.heading('BIJLAGE I', { top: 0 });
   w.subheading('Decoratie');
-  w.para('Onderstaande decoratiestijl is door u gekozen. De concrete invulling (tafeldecoratie, servies en sfeeraankleding) wordt binnen deze stijl definitief met u afgestemd.');
+  w.para(b.menuSplit?.womenDecoration || b.menuSplit?.menDecoration ? 'Onderstaande decoratiestijlen zijn door u gekozen, per groep. De concrete invulling (tafeldecoratie, servies en sfeeraankleding) wordt binnen deze stijlen definitief met u afgestemd.' : 'Onderstaande decoratiestijl is door u gekozen. De concrete invulling (tafeldecoratie, servies en sfeeraankleding) wordt binnen deze stijl definitief met u afgestemd.');
   w.spacer(4);
 
-  if (b.decoration) {
+  const decorationPrice = (dc: DecorationCost) =>
+    dc.perTable === 'included'
+      ? `${dc.tables} tafels - inbegrepen`
+      : dc.perTable === 'onrequest'
+      ? `${dc.tables} tafels - op aanvraag`
+      : `${dc.tables} tafels × ${fmt(dc.perTable)} = ${fmt(dc.fee)} (inbegrepen in de totaalprijs)`;
+  const sd = b.menuSplit && (b.menuSplit.womenDecoration || b.menuSplit.menDecoration) ? b.menuSplit : null;
+
+  if (sd) {
+    // Separate decoration per group: one block each, with its own tables.
+    const groups = [
+      { label: `Vrouwen (${sd.women})`, d: sd.womenDecoration },
+      { label: `Mannen (${sd.men})`, d: sd.menDecoration },
+    ];
+    for (const { label, d } of groups) {
+      if (d?.id) {
+        w.subheading(`${label}: ${STYLE_LABEL[d.id]}`);
+        w.para(STYLE_DESCRIPTION[d.id]);
+        if (d.cost) w.row('Prijs:', decorationPrice(d.cost));
+      } else {
+        w.subheading(label);
+        w.para('Nog geen decoratiestijl gekozen; deze wordt met u afgestemd.');
+      }
+      w.spacer(4);
+    }
+  } else if (b.decoration) {
     w.subheading(STYLE_LABEL[b.decoration]);
     w.para(STYLE_DESCRIPTION[b.decoration]);
     const dc = b.decorationCost;
@@ -356,7 +424,7 @@ export async function generateContractPdf(b: ContractBooking): Promise<Uint8Arra
     w.spacer(4);
   }
 
-  if (!b.decoration) {
+  if (!sd && !b.decoration) {
     w.para('Er is nog geen decoratiestijl gekozen; deze wordt met u afgestemd.');
   }
   w.para(
@@ -475,6 +543,7 @@ export function buildContractBooking(input: {
   guestCount: number;
   venue?: string;
   menu: ContractBooking['menu'];
+  menuSplit?: ContractMenuSplit | null;
   decoration: ContractBooking['decoration'];
   service?: ContractService;
   decorationCost?: DecorationCost | null;
@@ -493,6 +562,7 @@ export function buildContractBooking(input: {
     guestCount: input.guestCount,
     venue: input.venue,
     menu: input.menu,
+    menuSplit: input.menuSplit ?? null,
     decoration: input.decoration,
     service: input.service,
     decorationCost: input.decorationCost ?? null,

@@ -17,6 +17,7 @@ import {
   getServicePerGuest,
   getFlatFeesTotal,
   normalizeGuestCount,
+  dishSurcharge,
   withLivePrice,
   type DecorationCost,
   type ServiceOptions,
@@ -56,12 +57,16 @@ export function getEstimatedTotal(
   selectedItems: MenuItem[],
   guestCount: number,
   service: ServiceOptions,
-  prices: PriceConfig
+  prices: PriceConfig,
+  /** Separate women/men menu: dishes are charged per group (see getSplitMenuTotal). */
+  split?: MenuSplit | null
 ): number {
   const guests = Math.max(0, guestCount);
   const multiplier = getGuestMultiplier(guests, prices.guestTiers);
 
-  const menuTotal = getPerPersonPrice(selectedItems, prices) * guests;
+  const menuTotal = split
+    ? getSplitMenuTotal(split, guests, prices)
+    : getPerPersonPrice(selectedItems, prices) * guests;
   const serviceTotal = getServicePerGuest(service, prices) * guests;
 
   const flatFees = getFlatFeesTotal(selectedItems, prices);
@@ -78,14 +83,57 @@ export function getEstimatedTotal(
   );
 }
 
+/** A separate menu for the women and for the men (counts add up to the guest count). */
+export interface MenuSplit {
+  women: number;
+  men: number;
+  womenItems: MenuItem[];
+  menItems: MenuItem[];
+}
+
+/**
+ * Per-person part of the menu with a separate women/men menu. The base price is
+ * charged for every guest; a dish both groups get is charged for all guests
+ * (exactly as without a split), a dish for one group only for that group's
+ * count. Flat-fee dishes are excluded here (added once via the union).
+ */
+export function getSplitMenuTotal(
+  split: MenuSplit,
+  guests: number,
+  prices: Pick<PublicPrices, 'basePricePerPerson' | 'dishSurcharges'>
+): number {
+  const w = new Set(split.womenItems.map((i) => i.id));
+  const m = new Set(split.menItems.map((i) => i.id));
+  const union = new Map<string, MenuItem>();
+  for (const i of [...split.womenItems, ...split.menItems]) union.set(i.id, i);
+  let total = prices.basePricePerPerson * guests;
+  for (const [id, item] of union) {
+    if (item.flatFee) continue;
+    const count = w.has(id) && m.has(id) ? guests : w.has(id) ? split.women : split.men;
+    total += dishSurcharge(item, prices) * count;
+  }
+  return total;
+}
+
 export type VenueRef =
   | { kind: 'unknown' }
   | { kind: 'partner'; name: string }
   | { kind: 'place'; placeId: string; label: string };
 
 export interface QuoteSelection {
+  /** All chosen dishes (with a split: the union of both groups). */
   dishIds: string[];
   guestCount: number;
+  /** Separate women/men menu; null (or absent) = one menu for everyone. */
+  split?: {
+    women: number;
+    men: number;
+    dishIdsWomen: string[];
+    dishIdsMen: string[];
+    /** Each group's own decoration collection (tables per group). */
+    decorationWomen: DecorationId | null;
+    decorationMen: DecorationId | null;
+  } | null;
   coffeeLuxe: boolean;
   cookiesLuxe: boolean;
   tableExtras: TableExtraId[];
@@ -101,6 +149,8 @@ const MAX_GUESTS = 5000;
 type Parsed = { ok: true; selection: QuoteSelection } | { ok: false; error: string };
 
 const own = (obj: object, key: string) => Object.prototype.hasOwnProperty.call(obj, key);
+const isDecoration = (v: unknown): v is DecorationId | null =>
+  v === null || (typeof v === 'string' && (DECORATION_IDS as readonly string[]).includes(v));
 
 /**
  * Validate an untrusted selection against the given price set. Unknown ids are
@@ -111,17 +161,53 @@ export function parseSelection(raw: unknown, prices: PublicPrices): Parsed {
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'selection_missing' };
   const r = raw as Record<string, unknown>;
 
-  const ids = Array.isArray(r.dishIds) ? r.dishIds : null;
-  if (
-    !ids ||
-    ids.length > 100 ||
-    !ids.every((x) => typeof x === 'string' && MENU_BY_ID.has(x) && own(prices.dishSurcharges, x))
-  ) {
-    return { ok: false, error: 'dishes_invalid' };
-  }
+  const validIds = (v: unknown): v is string[] =>
+    Array.isArray(v) &&
+    v.length <= 100 &&
+    v.every((x) => typeof x === 'string' && MENU_BY_ID.has(x) && own(prices.dishSurcharges, x));
+
+  if (r.split != null && typeof r.split !== 'boolean') return { ok: false, error: 'split_invalid' };
+  const isSplit = r.split === true;
+
+  // With a split, `dishIds` is optional (the union is derived below).
+  const ids = isSplit && r.dishIds == null ? [] : r.dishIds;
+  if (!validIds(ids)) return { ok: false, error: 'dishes_invalid' };
   const guests = typeof r.guestCount === 'number' ? r.guestCount : NaN;
   if (!Number.isFinite(guests) || guests < prices.minGuests || guests > MAX_GUESTS) {
     return { ok: false, error: 'guests_invalid' };
+  }
+
+  let split: QuoteSelection['split'] = null;
+  if (isSplit) {
+    const women = r.women;
+    const men = r.men;
+    const isCount = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+    if (!isCount(women) || !isCount(men) || women + men !== guests) {
+      return { ok: false, error: 'split_invalid' };
+    }
+    const w = r.dishIdsWomen;
+    const m = r.dishIdsMen;
+    if (!validIds(w) || !validIds(m)) return { ok: false, error: 'dishes_invalid' };
+    // A group without guests can't have dishes of its own.
+    if ((women === 0 && w.length > 0) || (men === 0 && m.length > 0)) {
+      return { ok: false, error: 'split_invalid' };
+    }
+    // Decoration per group; a missing field falls back to the shared `decoration`.
+    // (A group without guests gets none.)
+    const dw = r.decorationWomen === undefined ? (women > 0 ? r.decoration ?? null : null) : r.decorationWomen;
+    const dm = r.decorationMen === undefined ? (men > 0 ? r.decoration ?? null : null) : r.decorationMen;
+    if (!isDecoration(dw) || !isDecoration(dm)) return { ok: false, error: 'decoration_invalid' };
+    if ((women === 0 && dw !== null) || (men === 0 && dm !== null)) {
+      return { ok: false, error: 'split_invalid' };
+    }
+    split = {
+      women,
+      men,
+      dishIdsWomen: Array.from(new Set(w)),
+      dishIdsMen: Array.from(new Set(m)),
+      decorationWomen: dw,
+      decorationMen: dm,
+    };
   }
   const extras = r.tableExtras == null ? [] : r.tableExtras;
   if (
@@ -152,8 +238,11 @@ export function parseSelection(raw: unknown, prices: PublicPrices): Parsed {
   return {
     ok: true,
     selection: {
-      dishIds: Array.from(new Set(ids as string[])),
+      dishIds: split
+        ? Array.from(new Set([...split.dishIdsWomen, ...split.dishIdsMen]))
+        : Array.from(new Set(ids as string[])),
       guestCount: normalizeGuestCount(guests, prices),
+      ...(split ? { split } : {}),
       coffeeLuxe: r.coffeeLuxe === true,
       cookiesLuxe: r.cookiesLuxe === true,
       tableExtras: Array.from(new Set(extras as TableExtraId[])),
@@ -163,6 +252,11 @@ export function parseSelection(raw: unknown, prices: PublicPrices): Parsed {
       venue,
     },
   };
+}
+
+export interface GroupDecoration {
+  id: DecorationId | null;
+  cost: DecorationCost | null;
 }
 
 export interface ResolvedVenue {
@@ -182,22 +276,49 @@ export interface Quote {
   transportFee: number;
   /** Decoration tables × per-table price (null when none chosen). Already inside `total`. */
   decoration: DecorationCost | null;
+  /**
+   * Separate women/men decoration (each group's collection, tables = ceil(group /
+   * guestsPerTable)); null without a split. With a split `decoration` is null.
+   */
+  decorationSplit: { women: GroupDecoration; men: GroupDecoration } | null;
   venue: ResolvedVenue;
+  /** Separate women/men menu (live prices applied); null for one menu for everyone. */
+  split: MenuSplit | null;
 }
 
 /** Recompute the estimated total from a validated selection + resolved venue. */
 export function computeQuote(sel: QuoteSelection, venue: ResolvedVenue, prices: PriceConfig): Quote {
-  const items = sel.dishIds
-    .map((id) => MENU_BY_ID.get(id))
-    .filter((i): i is MenuItem => !!i)
-    .map((i) => withLivePrice(i, prices));
+  const toItems = (ids: string[]) =>
+    ids
+      .map((id) => MENU_BY_ID.get(id))
+      .filter((i): i is MenuItem => !!i)
+      .map((i) => withLivePrice(i, prices));
+  const items = toItems(sel.dishIds);
+  const split: MenuSplit | null = sel.split
+    ? {
+        women: sel.split.women,
+        men: sel.split.men,
+        womenItems: toItems(sel.split.dishIdsWomen),
+        menItems: toItems(sel.split.dishIdsMen),
+      }
+    : null;
   const transportFee = venue.onRequest
     ? 0
     : getTransportCost(
         { isPartner: venue.isPartner, isAmsterdam: venue.isAmsterdam, distanceKm: venue.distanceKm },
         prices
       );
-  const decoration = getDecorationCost(sel.decoration, sel.guestCount, prices);
+  const sp = sel.split;
+  const decorationSplit = sp
+    ? {
+        women: { id: sp.decorationWomen, cost: getDecorationCost(sp.decorationWomen, sp.women, prices) },
+        men: { id: sp.decorationMen, cost: getDecorationCost(sp.decorationMen, sp.men, prices) },
+      }
+    : null;
+  const decoration = sp ? null : getDecorationCost(sel.decoration, sel.guestCount, prices);
+  const decorationFee = decorationSplit
+    ? (decorationSplit.women.cost?.fee ?? 0) + (decorationSplit.men.cost?.fee ?? 0)
+    : decoration?.fee ?? 0;
   const total = getEstimatedTotal(
     items,
     sel.guestCount,
@@ -207,12 +328,13 @@ export function computeQuote(sel: QuoteSelection, venue: ResolvedVenue, prices: 
       tableExtras: sel.tableExtras,
       cookieBuffet: sel.cookieBuffet,
       teaShowFee: prices.teaShows[sel.teaShow] ?? 0,
-      decorationFee: decoration?.fee ?? 0,
+      decorationFee,
       transportFee,
     },
-    prices
+    prices,
+    split
   );
-  return { total: Math.round(total * 100) / 100, items, transportFee, decoration, venue };
+  return { total: Math.round(total * 100) / 100, items, transportFee, decoration, decorationSplit, venue, split };
 }
 
 /** Venue facts for a resolved place (coordinates from the server, not the client). */
@@ -232,4 +354,52 @@ export function contractMenu(items: MenuItem[]) {
   const nlName = (i: MenuItem) => getTranslatedMenuItem('nl', i.id)?.name || i.name;
   const by = (c: MenuCategory) => items.filter((i) => i.category === c).map(nlName);
   return { hapjes: by('appetizer'), voorgerecht: by('starter'), hoofdgerecht: by('main'), nagerecht: by('dessert') };
+}
+
+/** Per-group contract menus for a separate women/men menu (null without a split). */
+export function contractMenuSplit(
+  split: MenuSplit | null,
+  decorationSplit: Quote['decorationSplit'] = null
+) {
+  if (!split) return null;
+  return {
+    women: split.women,
+    men: split.men,
+    womenMenu: contractMenu(split.womenItems),
+    menMenu: contractMenu(split.menItems),
+    womenDecoration: decorationSplit?.women ?? null,
+    menDecoration: decorationSplit?.men ?? null,
+  };
+}
+
+/**
+ * Compact per-course kitchen line for a split menu, e.g.
+ * "Hapjes: Iedereen (100) Kiploempia; Vrouwen (60) Tapas board; Mannen (40) Briouats".
+ * Dutch, built from server-side data (calendar / office summaries).
+ */
+export function splitMenuLines(split: MenuSplit, guests: number): string[] {
+  const nlName = (i: MenuItem) => getTranslatedMenuItem('nl', i.id)?.name || i.name;
+  const courses: [MenuCategory, string][] = [
+    ['appetizer', 'Hapjes'],
+    ['starter', 'Voorgerecht'],
+    ['main', 'Hoofdgerecht'],
+    ['dessert', 'Nagerecht'],
+  ];
+  const lines: string[] = [];
+  for (const [cat, label] of courses) {
+    const w = split.womenItems.filter((i) => i.category === cat);
+    const m = split.menItems.filter((i) => i.category === cat);
+    const mIds = new Set(m.map((i) => i.id));
+    const wIds = new Set(w.map((i) => i.id));
+    const both = w.filter((i) => mIds.has(i.id));
+    const wOnly = w.filter((i) => !mIds.has(i.id));
+    const mOnly = m.filter((i) => !wIds.has(i.id));
+    const parts = [
+      both.length ? `Iedereen (${guests}) ${both.map(nlName).join(', ')}` : '',
+      wOnly.length ? `Vrouwen (${split.women}) ${wOnly.map(nlName).join(', ')}` : '',
+      mOnly.length ? `Mannen (${split.men}) ${mOnly.map(nlName).join(', ')}` : '',
+    ].filter(Boolean);
+    if (parts.length) lines.push(`${label}: ${parts.join('; ')}`);
+  }
+  return lines;
 }

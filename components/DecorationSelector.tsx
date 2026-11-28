@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { memo, useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import { Check, ArrowRight } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
@@ -60,9 +60,16 @@ export function isDecorationComplete(selection: DecorationSelection): boolean {
 interface DecorationSelectorProps {
   selection: DecorationSelection;
   onSelect: (id: DecorationCollectionId) => void;
+  /** Separate women/men decoration: the group switch, shown under the title. */
+  header?: ReactNode;
+  /** Which group is being edited; switching groups jumps to that group's category. */
+  groupKey?: string;
+  /** The other group's collection, marked on its card with `otherHint`. */
+  otherSelection?: DecorationSelection;
+  otherHint?: { label: string; color: string } | null;
 }
 
-function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
+function DecorationSelector({ selection, onSelect, header, groupKey, otherSelection = null, otherHint = null }: DecorationSelectorProps) {
   const { t, lang } = useLanguage();
   const prices = usePrices();
   const complete = isDecorationComplete(selection);
@@ -72,6 +79,13 @@ function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
     selection ? CATEGORY_OF[selection] : 'klassiek'
   );
 
+  // Switching between the women's and men's decoration: show that group's pick.
+  const [seenGroup, setSeenGroup] = useState(groupKey);
+  if (seenGroup !== groupKey) {
+    setSeenGroup(groupKey);
+    if (selection) setActiveCategory(CATEGORY_OF[selection]);
+  }
+
   const category = DECORATION_CATEGORIES.find((c) => c.id === activeCategory)!;
 
   // Collection whose photo gallery is open (viewing only).
@@ -80,6 +94,7 @@ function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
   return (
     <div className="space-y-8">
       <StepHeader title={t('menuBuilder.decoration.title')} subtitle={t('menuBuilder.decoration.subtitle')} />
+      {header}
 
       {/* Category pills */}
       <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 max-w-5xl mx-auto">
@@ -190,6 +205,12 @@ function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
 
                       {/* Detail panel */}
                       <div className="flex flex-col justify-center px-6 sm:px-9 py-7 sm:py-8">
+                        {otherHint && otherSelection === id && (
+                          <span className="mb-2 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#8a8275]">
+                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: otherHint.color }} aria-hidden="true" />
+                            {otherHint.label}
+                          </span>
+                        )}
                         <h4 className="text-xl sm:text-2xl font-serif font-light tracking-[0.12em] text-[#1f1f1f] uppercase">
                           {t(`menuBuilder.decoration.collections.${id}.name`)}
                         </h4>

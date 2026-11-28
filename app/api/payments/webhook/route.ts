@@ -3,9 +3,53 @@ import { createMollieClient, PaymentStatus } from '@mollie/api-client';
 import { createBookingObject, isCalendarConfigured } from '@/lib/appleCalendar';
 import { sendMail, OFFICE_EMAIL } from '@/lib/mailer';
 import { buildAllDayEventICS } from '@/lib/ics';
-import { formatEuro } from '@/lib/pricing';
+import { formatEuro, getDecorationCost } from '@/lib/pricing';
 import { startTransaction, isSignhostConfigured } from '@/lib/signhost';
 import { escapeHtml, rateLimit } from '@/lib/security';
+import { splitMenuLines } from '@/lib/quote';
+import { menuItems } from '@/data/menuData';
+import { DECORATION_IDS, type DecorationId } from '@/lib/decoration';
+import { getPrices } from '@/lib/priceStore';
+import { getTranslation } from '@/utils/translations';
+
+const MENU_BY_ID = new Map(menuItems.map((i) => [i.id, i]));
+
+/** Separate women/men menu from the compact metadata ("60/40" + id lists); null when absent/malformed. */
+function splitFromMetadata(m: Record<string, unknown>, guestCount: number) {
+  const match = /^(\d{1,4})\/(\d{1,4})$/.exec(String(m.split ?? ''));
+  if (!match) return null;
+  const women = Number(match[1]);
+  const men = Number(match[2]);
+  const items = (v: unknown) =>
+    String(v ?? '')
+      .split(',')
+      .map((id) => MENU_BY_ID.get(id.trim()))
+      .filter((i): i is NonNullable<typeof i> => !!i);
+  const lines = splitMenuLines({ women, men, womenItems: items(m.mw), menItems: items(m.mm) }, guestCount);
+  const deco = (v: unknown): DecorationId | null =>
+    (DECORATION_IDS as readonly string[]).includes(String(v ?? '')) ? (String(v) as DecorationId) : null;
+  return { women, men, lines, decorationWomen: deco(m.dw), decorationMen: deco(m.dm) };
+}
+
+/** "Vrouwen (60) Flower Collection, 6 tafels × €65,00; Mannen (40) Classic Collection, 4 tafels (inbegrepen)". */
+async function splitDecorationLine(s: NonNullable<ReturnType<typeof splitFromMetadata>>): Promise<string> {
+  if (!s.decorationWomen && !s.decorationMen) return '';
+  const prices = await getPrices();
+  const part = (label: string, count: number, id: DecorationId | null) => {
+    if (!id) return `${label} (${count}) -`;
+    const name = String(getTranslation('nl', `menuBuilder.decoration.collections.${id}.name`) || id);
+    const c = getDecorationCost(id, count, prices);
+    const price = !c
+      ? ''
+      : c.perTable === 'included'
+      ? `${c.tables} tafels (inbegrepen)`
+      : c.perTable === 'onrequest'
+      ? `${c.tables} tafels (op aanvraag)`
+      : `${c.tables} tafels × ${formatEuro(c.perTable)}`;
+    return `${label} (${count}) ${name}${price ? `, ${price}` : ''}`;
+  };
+  return `Decoratie: ${part('Vrouwen', s.women, s.decorationWomen)}; ${part('Mannen', s.men, s.decorationMen)}`;
+}
 
 // Test-mode payments can be "paid" by anyone on Mollie's test checkout, so they
 // must never create real bookings/contracts in production. Set
@@ -57,6 +101,15 @@ export async function POST(request: NextRequest) {
     const summary = String(m.summary ?? '');
     const signhostTransactionId = String(m.signhostTransactionId ?? '');
     if (!eventDate) return NextResponse.json({ ok: true });
+    const split = splitFromMetadata(m, guestCount);
+    let splitDecoration = '';
+    if (split) {
+      try {
+        splitDecoration = await splitDecorationLine(split);
+      } catch (e) {
+        console.error('[webhook] split decoration line failed (continuing):', e);
+      }
+    }
 
     // Deterministic UID → repeated webhook calls won't create duplicate events.
     const uid = `lila-reservation-${payment.id}`;
@@ -69,7 +122,11 @@ export async function POST(request: NextRequest) {
         `E-mail: ${email}`,
         `Telefoon: ${phone || '-'}`,
         `Type: ${eventType || '-'}`,
-        `Aantal gasten: ${guestCount}`,
+        split
+          ? `Aantal gasten: ${guestCount} (${split.women} vrouwen / ${split.men} mannen) — apart menu`
+          : `Aantal gasten: ${guestCount}`,
+        split && split.lines.length ? `Menu per groep:\n${split.lines.join('\n')}` : '',
+        splitDecoration,
         (eventStart || foodTime || eventEnd)
           ? `Tijden: ${[eventStart && `aanvang ${eventStart}`, foodTime && `serveren ${foodTime}`, eventEnd && `einde ${eventEnd}`].filter(Boolean).join(' · ')}`
           : '',

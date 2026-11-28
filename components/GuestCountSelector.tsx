@@ -2,17 +2,17 @@
 
 import { memo } from 'react';
 import type { ComponentType } from 'react';
-import { motion, useSpring } from 'framer-motion';
+import { motion, AnimatePresence, useSpring } from 'framer-motion';
 import { useEffect } from 'react';
 import { Minus, Plus, Users, Check, Info } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { StepHeader, StarSeal, RollingNumber } from './MenuDecor';
 
 // Split step and per-gender slider range.
-const SPLIT_STEP = 5;
+const SPLIT_STEP = 10;
 const GENDER_MAX = 400;
-const WOMEN_COLOR = '#c98a8a';
-const MEN_COLOR = '#7f9bcc';
+export const WOMEN_COLOR = '#c98a8a';
+export const MEN_COLOR = '#7f9bcc';
 
 /** Restroom-style woman silhouette (clearly reads female). */
 const WomanGlyph = ({ className = '' }: { className?: string }) => (
@@ -37,6 +37,9 @@ interface GuestCountSelectorProps {
   men: number;
   onWomenChange: (n: number) => void;
   onMenChange: (n: number) => void;
+  /** Optional separate menu for women and men (off by default). */
+  splitMenu: boolean;
+  onSplitMenuChange: (on: boolean) => void;
 }
 
 function GuestCountSelector({
@@ -46,6 +49,8 @@ function GuestCountSelector({
   men,
   onWomenChange,
   onMenChange,
+  splitMenu,
+  onSplitMenuChange,
 }: GuestCountSelectorProps) {
   const { t } = useLanguage();
 
@@ -58,7 +63,8 @@ function GuestCountSelector({
   const womenPer10 = total > 0 ? Math.round((women / total) * 10) : 5;
   const menPer10 = 10 - womenPer10;
 
-  const clamp = (n: number) => Math.max(0, Math.min(GENDER_MAX, n));
+  // Always whole tens (10 guests = 1 table), also for older saved values like 25.
+  const clamp = (n: number) => Math.max(0, Math.min(GENDER_MAX, Math.round(n / SPLIT_STEP) * SPLIT_STEP));
 
   return (
     <div className="space-y-10">
@@ -185,8 +191,99 @@ function GuestCountSelector({
               {t('menuBuilder.guestCount.splitInfo2')}
             </span>
           </div>
+
+          <SplitMenuToggle
+            on={splitMenu && women > 0 && men > 0}
+            available={women > 0 && men > 0}
+            onChange={onSplitMenuChange}
+            title={t('menuBuilder.split.title')}
+            text={t('menuBuilder.split.text')}
+            needsBoth={t('menuBuilder.split.needsBoth')}
+            onNote={t('menuBuilder.split.onNote')}
+          />
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * "Apart menu voor vrouwen & mannen": the whole row is one switch (large tap
+ * target). Quiet when off; a gold frame and a short how-it-works note when on.
+ */
+function SplitMenuToggle({
+  on,
+  available,
+  onChange,
+  title,
+  text,
+  needsBoth,
+  onNote,
+}: {
+  on: boolean;
+  available: boolean;
+  onChange: (on: boolean) => void;
+  title: string;
+  text: string;
+  needsBoth: string;
+  onNote: string;
+}) {
+  return (
+    <div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        disabled={!available}
+        onClick={() => onChange(!on)}
+        className={`group w-full flex items-center gap-4 border px-5 py-4 text-left transition-[border-color,background-color,box-shadow] duration-300 disabled:cursor-not-allowed ${
+          on
+            ? 'border-[#C19A5B] bg-[#fbf6ec] shadow-[0_14px_34px_-24px_rgba(120,90,40,0.55)]'
+            : 'border-[#e2d8c5] bg-white/50 enabled:hover:border-[#d6c39d]'
+        }`}
+      >
+        <span
+          className={`flex items-center justify-center gap-0.5 w-9 h-9 rounded-full shrink-0 transition-colors duration-300 ${
+            on ? 'bg-[#C19A5B]/15' : 'bg-[#f0e7d4]'
+          } ${available ? '' : 'opacity-50'}`}
+          aria-hidden="true"
+        >
+          <span style={{ color: WOMEN_COLOR }}><WomanGlyph className="w-3.5 h-3.5" /></span>
+          <span style={{ color: MEN_COLOR }}><ManGlyph className="w-3.5 h-3.5" /></span>
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className={`block font-serif text-[15px] sm:text-base leading-snug ${available ? 'text-[#1f1f1f]' : 'text-[#8a8275]'}`}>{title}</span>
+          <span className="block mt-1 text-[12px] leading-relaxed text-[#6c655b] font-light">
+            {available ? text : needsBoth}
+          </span>
+        </span>
+        <span
+          className={`relative shrink-0 w-11 h-6 rounded-full transition-colors duration-300 ${
+            on ? 'bg-[#9E7F57]' : 'bg-[#e2d8c5]'
+          } ${available ? '' : 'opacity-50'}`}
+          aria-hidden="true"
+        >
+          <motion.span
+            initial={false}
+            animate={{ x: on ? 20 : 0 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 32 }}
+            className="absolute top-[3px] left-[3px] w-[18px] h-[18px] rounded-full bg-white shadow-[0_1px_4px_rgba(60,45,25,0.35)]"
+          />
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {on && (
+          <motion.p
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden text-center text-[11px] tracking-[0.04em] text-[#a8824a]"
+          >
+            <span className="block pt-3">{onNote}</span>
+          </motion.p>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

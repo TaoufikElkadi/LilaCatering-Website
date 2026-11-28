@@ -4,7 +4,7 @@ import { todayInZone, OFFICE_TIMEZONE } from '@/lib/booking';
 import { generateContractPdf, buildContractBooking } from '@/lib/contractPdf';
 import { createContractTransaction, isSignhostConfigured } from '@/lib/signhost';
 import { OFFICE_EMAIL } from '@/lib/mailer';
-import { contractMenu } from '@/lib/quote';
+import { contractMenu, contractMenuSplit } from '@/lib/quote';
 import { priceSelection } from '@/lib/quote-server';
 import { toPublicPrices } from '@/lib/price-config';
 import { getTranslation } from '@/utils/translations';
@@ -172,6 +172,7 @@ export async function POST(request: NextRequest) {
           guestCount,
           venue: venue.label || undefined,
           menu: contractMenu(quote.items),
+          menuSplit: contractMenuSplit(quote.split, quote.decorationSplit),
           decoration: sel.decoration,
           decorationCost: quote.decoration,
           service: contractService(sel),
@@ -194,6 +195,23 @@ export async function POST(request: NextRequest) {
         console.error('[payments/create] signhost setup failed (continuing):', e);
       }
     }
+
+    // Separate women/men menu: keep Mollie's ~1 KB metadata small — the counts
+    // and the two short id lists (the webhook rebuilds the kitchen lines from
+    // them), and the free-text summary shrinks by the same amount.
+    const splitMeta = sel.split
+      ? {
+          split: `${sel.split.women}/${sel.split.men}`,
+          mw: sel.split.dishIdsWomen.join(','),
+          mm: sel.split.dishIdsMen.join(','),
+          // decoration collection id per group ('' = none)
+          dw: sel.split.decorationWomen ?? '',
+          dm: sel.split.decorationMen ?? '',
+        }
+      : null;
+    const splitMetaLen = splitMeta
+      ? splitMeta.split.length + splitMeta.mw.length + splitMeta.mm.length + splitMeta.dw.length + splitMeta.dm.length + 50
+      : 0;
 
     const mollie = createMollieClient({ apiKey });
     const payment = await mollie.payments.create({
@@ -228,7 +246,9 @@ export async function POST(request: NextRequest) {
         city,
         signhostTransactionId,
         termsAccepted: termsAccepted ? 1 : 0,
-        summary: cleanText(summary, 600),
+        // Mollie metadata is capped at ~1 KB; keep the free-text summary short.
+        summary: cleanText(summary, Math.max(150, 450 - splitMetaLen)),
+        ...(splitMeta ?? {}),
       },
     });
 

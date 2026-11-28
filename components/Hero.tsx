@@ -196,9 +196,9 @@ export default function Hero() {
   return (
     <section data-hero className="relative h-[80svh] min-h-[600px] sm:h-[118vh] sm:min-h-[780px] w-full overflow-hidden bg-[#ebe6dc] sm:bg-black text-white">
       {/* Background video. On phones the hero is 80% of the screen: a shorter
-          box crops less of the landscape reel (more of each scene visible),
-          and only its last few px melt into the cream of the next section. */}
-      <div className="absolute inset-0 bg-black [mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)] [-webkit-mask-image:linear-gradient(to_bottom,#000_calc(100%-56px),transparent)] sm:[mask-image:none] sm:[-webkit-mask-image:none]">
+          box crops less of the landscape reel (more of each scene visible).
+          The hero ends with a hard edge on the next section (owner's call). */}
+      <div className="absolute inset-0 bg-black">
         <Image
           src="/hero-reel-poster.jpg"
           alt=""
@@ -233,15 +233,6 @@ export default function Hero() {
         {/* No overall tint — only soft top/bottom gradients so the nav, tagline
             and reservation bar stay legible over the video. */}
         <div className="absolute inset-x-0 top-0 h-40 sm:h-52 bg-gradient-to-b from-black/50 to-transparent pointer-events-none" />
-        {/* Below the reservation bar the video dissolves into the cream the
-            next section opens on, so the page flows on instead of cutting. */}
-        <div
-          className="absolute inset-x-0 bottom-0 hidden h-[30vh] pointer-events-none sm:block"
-          style={{
-            background:
-              'linear-gradient(to bottom, rgba(235,230,220,0) 0%, rgba(235,230,220,0.18) 22%, rgba(235,230,220,0.55) 48%, rgba(235,230,220,0.86) 72%, #ebe6dc 100%)',
-          }}
-        />
       </div>
 
       {/* Soft focal glow behind the logo so it stays legible over bright video

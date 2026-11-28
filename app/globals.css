@@ -353,22 +353,32 @@ html[data-intro='play'] body { overflow: hidden; }
   animation: lilaIntroGlint 1s 1.2s ease-in-out forwards;
 }
 
-/* 4. Moroccan star draws itself, looping back and forth */
-.lila-intro-star {
-  width: 30px;
+/* 4. Zellige star: gold outline draws, tiles set in ring by ring from the
+      centre, the full star holds, then dissolves and rebuilds (loops) */
+.lila-intro-zellige {
+  width: 64px;
   height: auto;
-  margin-top: 56px;
+  margin-top: 52px;
   overflow: visible;
 }
-@media (min-width: 650px) { .lila-intro-star { width: 45px; margin-top: 64px; } }
-.lila-intro-starPath {
+@media (min-width: 650px) { .lila-intro-zellige { width: 84px; margin-top: 60px; } }
+.lila-intro-zelligeOutline {
+  fill: #f8efdf;
+  fill-opacity: 0;
   stroke: #c19a5b;
-  stroke-width: 2;
-  stroke-linecap: square;
+  stroke-width: 2.5;
+  stroke-linejoin: miter;
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   opacity: 0;
-  animation: lilaIntroDraw 2s 1.5s ease-in-out infinite alternate;
+  animation: lilaIntroOutline 3.2s 1.5s ease-in-out infinite;
+}
+.lila-intro-tile {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: lilaIntroTile 3.2s ease-in-out infinite;
+  animation-delay: calc(1.5s + var(--d, 0s));
 }
 
 @keyframes lilaIntroOpen {
@@ -376,15 +386,23 @@ html[data-intro='play'] body { overflow: hidden; }
 }
 @keyframes lilaIntroGrow { to { transform: scale(1); } }
 @keyframes lilaIntroGlint { from { left: -20%; } to { left: 110%; } }
-@keyframes lilaIntroDraw {
-  0% { opacity: 0; stroke-dashoffset: 1; }
-  10% { opacity: 1; }
-  100% { opacity: 1; stroke-dashoffset: 0; }
+@keyframes lilaIntroOutline {
+  0% { opacity: 0; stroke-dashoffset: 1; fill-opacity: 0; }
+  4% { opacity: 1; }
+  30% { stroke-dashoffset: 0; fill-opacity: 0; }
+  45%, 85% { opacity: 1; stroke-dashoffset: 0; fill-opacity: 1; }
+  100% { opacity: 0; stroke-dashoffset: 0; fill-opacity: 0; }
+}
+@keyframes lilaIntroTile {
+  0%, 8% { opacity: 0; transform: scale(0.35) rotate(-25deg); }
+  40%, 80% { opacity: 1; transform: none; }
+  95%, 100% { opacity: 0; transform: scale(0.6) rotate(15deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lila-intro-panel { animation: none; clip-path: none; }
   .lila-intro-logo { animation: none; transform: none; }
   .lila-intro-glint { display: none; }
-  .lila-intro-starPath { animation: none; opacity: 1; stroke-dashoffset: 0; }
+  .lila-intro-zelligeOutline { animation: none; opacity: 1; stroke-dashoffset: 0; fill-opacity: 1; }
+  .lila-intro-tile { animation: none; opacity: 1; }
 }

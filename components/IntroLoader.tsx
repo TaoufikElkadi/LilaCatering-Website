@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { getLenis } from '@/lib/lenis';
+import { ZELLIGE_STAR_OUTLINE, ZELLIGE_TILES } from '@/lib/zellige-star';
 
 /**
  * First-visit intro screen (modelled on mamounia.com):
  *  1. a cream panel opens from a thin vertical slit in the centre,
  *  2. the logo grows from 60% to full size,
  *  3. a light glint sweeps across the gold of the logo,
- *  4. a Moroccan star draws itself below, looping, until the page is ready,
+ *  4. a zellige star below assembles itself (gold outline draws, tiles set in
+ *     ring by ring from the centre), holds, and rebuilds in a loop until ready,
  *  5. the whole overlay fades out.
  *
  * The markup is server-rendered so it covers the page from the first paint.
@@ -17,7 +19,7 @@ import { getLenis } from '@/lib/lenis';
  * without touching React-owned DOM (no hydration mismatch).
  */
 
-const MIN_MS = 3400; // let the full choreography play once
+const MIN_MS = 3700; // let the full choreography play once (zellige fully set ~3.6s)
 const MAX_MS = 7000; // never hold the visitor longer than this
 const FADE_MS = 600;
 
@@ -75,10 +77,17 @@ export default function IntroLoader() {
             <img src="/intro-logo.webp" alt="" width={520} height={564} fetchPriority="high" />
             <span className="lila-intro-glint" />
           </div>
-          <svg className="lila-intro-star" viewBox="0 0 60 60" fill="none">
-            <path className="lila-intro-starPath" pathLength={1} d="M10 10H50V50H10Z" />
-            <path className="lila-intro-starPath" pathLength={1} d="M30 1.7L58.3 30L30 58.3L1.7 30Z" />
-            <path className="lila-intro-starPath" pathLength={1} d="M30 22A8 8 0 1 1 30 38A8 8 0 1 1 30 22Z" />
+          <svg className="lila-intro-zellige" viewBox="-103 -103 206 206">
+            <path className="lila-intro-zelligeOutline" pathLength={1} d={ZELLIGE_STAR_OUTLINE} />
+            {ZELLIGE_TILES.map(([ring, angle, fill, d], i) => (
+              <path
+                key={i}
+                className="lila-intro-tile"
+                d={d}
+                fill={fill}
+                style={{ '--d': `${(ring * 0.14 + (angle / 360) * 0.22).toFixed(3)}s` } as React.CSSProperties}
+              />
+            ))}
           </svg>
         </div>
       </div>

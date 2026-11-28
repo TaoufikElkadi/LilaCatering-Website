@@ -94,7 +94,23 @@ function parseICalDate(rawName: string, value: string): { ms: number; allDay: bo
     mi = +mins,
     se = +ss;
   if (z === 'Z') return { ms: Date.UTC(y, mo - 1, d, h, mi, se), allDay: false };
-  if (tzMatch) return { ms: zonedWallTimeToInstant(y, mo, d, h, mi, tzMatch[1]).getTime(), allDay: false };
+  if (tzMatch) {
+    const tz = tzMatch[1].replace(/^"|"$/g, '').trim();
+    // Fixed-offset TZIDs ("GMT+0100", "UTC+01:00", "GMT-5") aren't IANA names
+    // and make Intl throw — apply the offset directly.
+    const off = tz.match(/^(?:GMT|UTC)\s*([+-])(\d{1,2}):?(\d{2})?$/i);
+    if (off) {
+      const mins = (+off[2] * 60 + +(off[3] ?? 0)) * (off[1] === '-' ? -1 : 1);
+      return { ms: Date.UTC(y, mo - 1, d, h, mi, se) - mins * 60000, allDay: false };
+    }
+    if (/^(?:GMT|UTC|Z)$/i.test(tz)) return { ms: Date.UTC(y, mo - 1, d, h, mi, se), allDay: false };
+    try {
+      return { ms: zonedWallTimeToInstant(y, mo, d, h, mi, tz).getTime(), allDay: false };
+    } catch {
+      // Unknown zone name (e.g. a Windows/Outlook label) → office timezone.
+      return { ms: zonedWallTimeToInstant(y, mo, d, h, mi, OFFICE_TIMEZONE).getTime(), allDay: false };
+    }
+  }
   // Floating time → treat as office timezone.
   return { ms: zonedWallTimeToInstant(y, mo, d, h, mi, 'Europe/Amsterdam').getTime(), allDay: false };
 }

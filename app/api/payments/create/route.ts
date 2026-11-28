@@ -14,6 +14,15 @@ import { getBookingCountsByDate, isCalendarConfigured, BOOKING_CAPACITY_PER_DAY 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function isPublicUrl(url: string): boolean {
+  try {
+    const h = new URL(url).hostname;
+    return !(h === 'localhost' || h.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0)/.test(h));
+  } catch {
+    return false;
+  }
+}
+
 export async function POST(request: NextRequest) {
   try {
     const apiKey = process.env.MOLLIE_API_KEY;
@@ -162,7 +171,11 @@ export async function POST(request: NextRequest) {
       amount: { currency: 'EUR', value: deposit.toFixed(2) },
       description: `Aanbetaling reservering ${eventDate} — Lila Catering`,
       redirectUrl: `${baseUrl}/${locale}?paid=1`,
-      webhookUrl: `${baseUrl}/api/payments/webhook`,
+      // Mollie rejects webhook URLs it can't reach (localhost / LAN), which made
+      // checkout impossible in local dev. Locally we skip the webhook: the
+      // payment flow works, but no booking/contract is created (that's the
+      // webhook's job, which only runs on a public deployment).
+      ...(isPublicUrl(baseUrl) ? { webhookUrl: `${baseUrl}/api/payments/webhook` } : {}),
       metadata: {
         kind: 'reservation',
         eventDate,

@@ -288,3 +288,103 @@ body.menu-flow-open .scroll-to-top-btn {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── First-visit intro (components/IntroLoader.tsx) ─────────────────────────
+   Choreography and timings follow mamounia.com's intro overlay. */
+html[data-intro='skip'] .lila-intro { display: none; }
+html[data-intro='play'],
+html[data-intro='play'] body { overflow: hidden; }
+
+.lila-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #fff;
+  overflow: hidden;
+  transition: opacity 0.6s ease-in-out, visibility 0.6s ease-in-out;
+}
+.lila-intro.is-leaving { opacity: 0; visibility: hidden; }
+
+/* 1. Cream panel opens from a thin vertical slit in the centre */
+.lila-intro-panel {
+  position: absolute;
+  inset: 0;
+  background: #f5f2eb;
+  clip-path: polygon(50% 0, 50% 0, 50% 100%, 50% 100%);
+  animation: lilaIntroOpen 1.5s 0.2s ease-in-out forwards;
+}
+.lila-intro-center {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 2. Logo grows 60% → 100% */
+.lila-intro-logo {
+  position: relative;
+  height: min(34vh, 280px);
+  aspect-ratio: 520 / 564;
+  transform: scale(0.6);
+  animation: lilaIntroGrow 1.5s 0.6s ease-in-out forwards;
+}
+.lila-intro-logo img { display: block; width: 100%; height: 100%; }
+
+/* 3. Light glint sweeping across the gold, masked to the logo's shape */
+.lila-intro-glint {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-mask: url('/intro-logo.webp') center / contain no-repeat;
+  mask: url('/intro-logo.webp') center / contain no-repeat;
+}
+.lila-intro-glint::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -20%;
+  width: 14%;
+  height: 200%;
+  transform: translateY(-50%) rotate(20deg);
+  background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,250,235,0.95) 50%, rgba(255,255,255,0) 100%);
+  animation: lilaIntroGlint 1s 1.2s ease-in-out forwards;
+}
+
+/* 4. Moroccan star draws itself, looping back and forth */
+.lila-intro-star {
+  width: 30px;
+  height: auto;
+  margin-top: 56px;
+  overflow: visible;
+}
+@media (min-width: 650px) { .lila-intro-star { width: 45px; margin-top: 64px; } }
+.lila-intro-starPath {
+  stroke: #c19a5b;
+  stroke-width: 2;
+  stroke-linecap: square;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  animation: lilaIntroDraw 2s 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes lilaIntroOpen {
+  to { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
+}
+@keyframes lilaIntroGrow { to { transform: scale(1); } }
+@keyframes lilaIntroGlint { from { left: -20%; } to { left: 110%; } }
+@keyframes lilaIntroDraw {
+  0% { opacity: 0; stroke-dashoffset: 1; }
+  10% { opacity: 1; }
+  100% { opacity: 1; stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lila-intro-panel { animation: none; clip-path: none; }
+  .lila-intro-logo { animation: none; transform: none; }
+  .lila-intro-glint { display: none; }
+  .lila-intro-starPath { animation: none; opacity: 1; stroke-dashoffset: 0; }
+}

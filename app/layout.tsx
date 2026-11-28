@@ -7,6 +7,8 @@ import Footer from "@/components/Footer";
 import ScrollToTop from "@/components/ScrollToTop";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import SmoothScroll from "@/components/SmoothScroll";
+import IntroLoader from "@/components/IntroLoader";
+import { INTRO_BOOT_SCRIPT } from "@/lib/intro";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { baseMetadataForLang } from "@/lib/seo";
 import { isLang, DEFAULT_LANG } from "@/lib/i18n";
@@ -85,6 +87,13 @@ export default async function RootLayout({
           children
         ) : (
           <LanguageProvider initialLang={lang}>
+            {/* Runs before the intro paints: hides it if already seen this session. */}
+            <script
+              suppressHydrationWarning
+              // eslint-disable-next-line react/no-danger
+              dangerouslySetInnerHTML={{ __html: INTRO_BOOT_SCRIPT }}
+            />
+            <IntroLoader />
             <SmoothScroll>
               <Navigation />
               {children}

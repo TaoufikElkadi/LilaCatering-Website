@@ -187,6 +187,11 @@ export function countChanges(a: PriceConfig, b: PriceConfig): number {
         for (const d of v as PriceConfig['discountCodes']) out.set(`${p}.${d.code}`, `${d.percent}|${d.active}`);
         return out;
       }
+      // A set of ids: one change per dish turned on or off.
+      if (Array.isArray(v) && p === 'popularDishIds') {
+        for (const id of v as string[]) out.set(`${p}.${id}`, true);
+        return out;
+      }
       for (const [k, x] of Object.entries(v)) flat(x, p ? `${p}.${k}` : k, out);
     } else out.set(p, v);
     return out;

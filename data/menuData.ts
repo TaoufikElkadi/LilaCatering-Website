@@ -694,17 +694,6 @@ export const menuItems: MenuItem[] = [
     subCategory: 'chicken',
     dietaryTags: ['halal'],
   },
-  {
-    id: 'main-chicken-5',
-    name: 'Royal Chicken',
-    description: '',
-    surcharge: 7.5,
-    included: false,
-    image: '/images/placeholder.jpg',
-    category: 'main',
-    subCategory: 'chicken',
-    dietaryTags: ['halal'],
-  },
 
   // ============================================================
   // HOOFDGERECHTEN — Visgerechten (fish dishes)
@@ -738,32 +727,8 @@ export const menuItems: MenuItem[] = [
   // HOOFDGERECHTEN — Buffetten op tafel (table buffets)
   // ============================================================
   {
-    id: 'main-buffet-1',
-    name: "Lila's Tajine Variety",
-    description: 'Couscous with vegetables and 4 different tagines of chicken, fish and meat',
-    surcharge: 9.5,
-    included: false,
-    image: '/images/dishes/lila-tajine-buffet.jpg',
-    category: 'main',
-    subCategory: 'buffet',
-    allergens: ['gluten', 'fish'],
-    dietaryTags: ['halal'],
-  },
-  {
-    id: 'main-buffet-3',
-    name: "Lila's Prestige Variety",
-    description: "Grilled chickens, L'ham Barkouk and seffa",
-    surcharge: 8.5,
-    included: false,
-    image: '/images/dishes/lila-prestige-variety-trays.jpg',
-    category: 'main',
-    subCategory: 'buffet',
-    allergens: ['gluten', 'nuts'],
-    dietaryTags: ['halal'],
-  },
-  {
     id: 'main-buffet-4',
-    name: "Lila's Tajine Variety New",
+    name: "Lila's Tajine Variety",
     description: 'Grilled chickens, braised veal and grilled fish in tagines per table',
     surcharge: 12.5,
     included: false,

@@ -5,7 +5,7 @@
 
 import { menuItems } from '@/data/menuData';
 import { DECORATION_IDS } from '@/lib/decoration';
-import { DEFAULT_PRICES, type PriceConfig } from '@/lib/price-config';
+import { DEFAULT_PRICES, MAX_POPULAR_DISHES, type PriceConfig } from '@/lib/price-config';
 
 export type PriceErrors = Record<string, string>;
 
@@ -19,6 +19,7 @@ const MAX_TIERS = 20;
 const MAX_CODES = 50;
 
 const FLAT_FEE_DISHES = new Set(menuItems.filter((i) => i.flatFee).map((i) => i.id));
+const DISH_IDS = new Set(menuItems.map((i) => i.id));
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -44,6 +45,13 @@ export function mergeOverDefaults(raw: unknown): PriceConfig {
     ...top,
     schemaVersion: 1,
     dishSurcharges: mergeKeys(d.dishSurcharges, r.dishSurcharges),
+    // Ids of dishes that no longer exist are dropped (like dishSurcharges);
+    // non-strings are kept so validation reports them.
+    popularDishIds: Array.isArray(r.popularDishIds)
+      ? (r.popularDishIds.filter((id) => typeof id !== 'string' || DISH_IDS.has(id)) as string[])
+      : r.popularDishIds === undefined
+        ? [...d.popularDishIds]
+        : (r.popularDishIds as string[]),
     tableExtras: mergeKeys(d.tableExtras, r.tableExtras),
     teaShows: mergeKeys(d.teaShows, r.teaShows),
     decorationPerTable: mergeKeys(d.decorationPerTable, r.decorationPerTable),
@@ -113,6 +121,11 @@ export function validatePrices(c: PriceConfig): PriceErrors {
     for (const [id, v] of Object.entries(c.dishSurcharges)) {
       amount(e, `dishSurcharges.${id}`, v, FLAT_FEE_DISHES.has(id) ? MAX_FLAT : MAX_PER_PERSON);
     }
+
+  if (!Array.isArray(c.popularDishIds)) e.popularDishIds = 'Ongeldige lijst met populaire gerechten.';
+  else if (c.popularDishIds.length > MAX_POPULAR_DISHES) e.popularDishIds = `Maximaal ${MAX_POPULAR_DISHES} populaire gerechten.`;
+  else if (c.popularDishIds.some((id) => typeof id !== 'string' || !DISH_IDS.has(id))) e.popularDishIds = 'Een populair gerecht bestaat niet (meer).';
+  else if (new Set(c.popularDishIds).size !== c.popularDishIds.length) e.popularDishIds = 'Een gerecht staat dubbel in de populaire lijst.';
 
   amount(e, 'coffeeLuxePerGuest', c.coffeeLuxePerGuest, MAX_PER_PERSON);
   amount(e, 'cookiesLuxePerGuest', c.cookiesLuxePerGuest, MAX_PER_PERSON);

@@ -50,6 +50,8 @@ export interface FormState {
   tiers: TierRow[];
   codes: CodeRow[];
   deco: Record<DecorationId, { mode: DecoMode; price: string }>;
+  /** Dish ids in the builder's "Populair" group, in the order they were turned on. */
+  popular: string[];
 }
 
 let keySeq = 0;
@@ -114,6 +116,7 @@ export function toForm(config: PriceConfig, fields: ScalarField[]): FormState {
     tiers: config.guestTiers.map((t) => ({ key: newKey(), minGuests: String(t.minGuests), multiplier: formatNumber(t.multiplier) })),
     codes: config.discountCodes.map((d) => ({ key: newKey(), code: d.code, percent: formatNumber(d.percent, 2), active: d.active })),
     deco,
+    popular: [...config.popularDishIds],
   };
 }
 
@@ -161,6 +164,7 @@ export function fromForm(form: FormState, base: PriceConfig, fields: ScalarField
       else config.decorationPerTable[id] = roundCents(n);
     }
   }
+  config.popularDishIds = [...form.popular];
   const validation = validatePrices(config);
   return { config, errors: { ...validation, ...errors } };
 }
@@ -195,6 +199,10 @@ function describe(config: PriceConfig, fields: ScalarField[], labels: AdminLabel
         out.set(`decorationPerTable.${id}`, { label: `Decoratie: ${labels.decorations[id] ?? id}`, text });
       }
     }
+  }
+  const popular = new Set(config.popularDishIds);
+  for (const d of labels.dishes) {
+    out.set(`popularDishIds.${d.id}`, { label: `Populair: ${d.name}`, text: popular.has(d.id) ? 'aan' : 'uit' });
   }
   for (const d of config.discountCodes) out.set(`discountCodes.${d.code}`, { label: `Kortingscode ${d.code}`, text: codeText(d) });
   return out;

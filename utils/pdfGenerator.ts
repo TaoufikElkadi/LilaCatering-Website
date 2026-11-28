@@ -1,17 +1,17 @@
 import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import { MenuItem } from '@/data/menuData';
+import autoTable, { type RowInput, type UserOptions } from 'jspdf-autotable';
+import { MenuItem, type MenuCategory } from '@/data/menuData';
 import { EventType } from '@/components/EventTypeSelector';
 import { DecorationSelection } from '@/components/DecorationSelector';
-import { getTranslation, fillPriceText, formatPriceText, Lang } from './translations';
+import { getTranslation, fillPriceText, Lang } from './translations';
 import {
-  formatEuro,
   dishSurcharge,
   type DecorationCost,
   type TableExtraId,
   type TeaShowId,
 } from '@/lib/pricing';
 import type { PublicPrices } from '@/lib/price-config';
+import { LOGO_FULL_JPEG, LOGO_MARK_JPEG } from '@/lib/pdf-logo';
 
 interface OfferteData {
   eventType: EventType;
@@ -37,398 +37,300 @@ interface OfferteData {
   lang?: Lang;
 }
 
-// Moroccan Color Palette
-const COLORS = {
-  burgundy: [139, 69, 19] as [number, number, number],
-  gold: [193, 154, 91] as [number, number, number],
-  cream: [245, 237, 224] as [number, number, number],
-  warmWhite: [252, 249, 244] as [number, number, number],
-  darkText: [31, 31, 31] as [number, number, number],
-  lightGold: [220, 196, 154] as [number, number, number],
-  terracotta: [142, 68, 68] as [number, number, number],
+// NOTE: jsPDF's built-in fonts (helvetica / times) only cover WinAnsi. Never put
+// Unicode ornaments (✦ ◆ …) in text; ornaments are drawn as vector shapes.
+
+type RGB = [number, number, number];
+
+// Brand palette
+const C = {
+  gold: [193, 154, 91] as RGB, // #C19A5B
+  goldText: [158, 120, 62] as RGB, // darker gold, readable as text on white
+  goldSoft: [228, 214, 188] as RGB, // hairlines
+  brown: [74, 46, 26] as RGB, // deep brown
+  cream: [245, 242, 235] as RGB, // #F5F2EB
+  ink: [38, 30, 24] as RGB,
+  muted: [112, 102, 92] as RGB,
+  white: [255, 255, 255] as RGB,
 };
 
-// Helper function to draw Moroccan geometric pattern
-const drawMoroccanPattern = (doc: jsPDF, x: number, y: number, size: number) => {
-  doc.setDrawColor(...COLORS.gold);
-  doc.setLineWidth(0.3);
-
-  // Draw diamond pattern
-  const half = size / 2;
-  doc.line(x + half, y, x + size, y + half);
-  doc.line(x + size, y + half, x + half, y + size);
-  doc.line(x + half, y + size, x, y + half);
-  doc.line(x, y + half, x + half, y);
-
-  // Inner star
-  const quarter = size / 4;
-  doc.line(x + half, y + quarter, x + half + quarter, y + half);
-  doc.line(x + half + quarter, y + half, x + half, y + half + quarter);
-  doc.line(x + half, y + half + quarter, x + half - quarter, y + half);
-  doc.line(x + half - quarter, y + half, x + half, y + quarter);
+// Real contact details (office mailbox, phone from the site's structured data).
+const CONTACT = {
+  email: 'info@lilacatering.nl',
+  phone: '020 363 5478',
+  web: 'www.lilacatering.nl',
 };
 
-// Helper function to draw decorative border
-const drawDecorativeBorder = (doc: jsPDF, x: number, y: number, width: number, height: number) => {
-  // Outer frame with gold
-  doc.setDrawColor(...COLORS.gold);
-  doc.setLineWidth(0.8);
-  doc.rect(x, y, width, height);
+// A4 geometry (mm)
+const PAGE_W = 210;
+const PAGE_H = 297;
+const M_X = 20;
+const CONTENT_W = PAGE_W - M_X * 2;
+const CONTENT_TOP = 32; // continuation pages
+const CONTENT_BOTTOM = PAGE_H - 24; // above the footer
+const NBSP = ' ';
 
-  // Inner frame with burgundy
-  doc.setDrawColor(...COLORS.burgundy);
-  doc.setLineWidth(0.3);
-  doc.rect(x + 1, y + 1, width - 2, height - 2);
-
-  // Corner ornaments
-  const cornerSize = 3;
-  const corners = [
-    { x: x, y: y }, // top-left
-    { x: x + width - cornerSize, y: y }, // top-right
-    { x: x, y: y + height - cornerSize }, // bottom-left
-    { x: x + width - cornerSize, y: y + height - cornerSize }, // bottom-right
-  ];
-
-  doc.setFillColor(...COLORS.gold);
-  corners.forEach(corner => {
-    doc.circle(corner.x + cornerSize/2, corner.y + cornerSize/2, 0.8, 'F');
-  });
+/** Dutch money format: "€ 10.338,00" (non-breaking space after the sign). */
+const money = (amount: number): string => {
+  const neg = amount < 0;
+  const [int, dec] = Math.abs(amount).toFixed(2).split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${neg ? '-' : ''}€${NBSP}${grouped},${dec}`;
 };
 
-// Helper function to draw geometric section divider
-const drawSectionDivider = (doc: jsPDF, y: number) => {
-  const centerX = 105;
-  const lineWidth = 40;
-
-  // Gold line
-  doc.setDrawColor(...COLORS.gold);
-  doc.setLineWidth(0.5);
-  doc.line(centerX - lineWidth, y, centerX + lineWidth, y);
-
-  // Center ornament
-  doc.setFillColor(...COLORS.gold);
-  doc.circle(centerX, y, 1.5, 'F');
-
-  // Small diamonds on sides
-  for (let i = 0; i < 3; i++) {
-    const offset = 8 + (i * 10);
-    doc.circle(centerX - offset, y, 0.6, 'F');
-    doc.circle(centerX + offset, y, 0.6, 'F');
-  }
+/** Small filled diamond (vector, no glyph needed). */
+const diamond = (doc: jsPDF, cx: number, cy: number, r: number, color: RGB = C.gold) => {
+  doc.setFillColor(...color);
+  doc.triangle(cx - r, cy, cx, cy - r, cx + r, cy, 'F');
+  doc.triangle(cx - r, cy, cx, cy + r, cx + r, cy, 'F');
 };
 
-// Helper function to draw repeating pattern border
-const drawPatternBorder = (doc: jsPDF, startX: number, startY: number, endX: number) => {
-  const patternSize = 4;
-  const numPatterns = Math.floor((endX - startX) / patternSize);
-
-  for (let i = 0; i < numPatterns; i++) {
-    const x = startX + (i * patternSize);
-    drawMoroccanPattern(doc, x, startY, patternSize);
-  }
+/** Gold rule with a diamond in the middle. */
+const ornamentRule = (doc: jsPDF, cx: number, y: number, halfWidth: number) => {
+  doc.setDrawColor(...C.gold);
+  doc.setLineWidth(0.25);
+  doc.line(cx - halfWidth, y, cx - 3, y);
+  doc.line(cx + 3, y, cx + halfWidth, y);
+  diamond(doc, cx, y, 1.3);
+  diamond(doc, cx - 5, y, 0.55);
+  diamond(doc, cx + 5, y, 0.55);
 };
+
+/** Text with letter spacing; returns its width. */
+const spacedWidth = (doc: jsPDF, text: string, charSpace: number) =>
+  doc.getTextWidth(text) + charSpace * Math.max(0, text.length - 1);
 
 export const generateOffertePDF = (data: OfferteData): jsPDF => {
   const lang: Lang = data.lang || 'en';
-  const t = (path: string) => getTranslation(lang, path);
-  const doc = new jsPDF();
+  const t = (path: string): string => getTranslation(lang, path);
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const docTitle = t('menuBuilder.pdf.header.title');
 
-  // ============ HEADER SECTION ============
-  // Background with gradient effect (simulated with overlapping rectangles)
-  doc.setFillColor(...COLORS.warmWhite);
-  doc.rect(0, 0, 210, 60, 'F');
+  // ============ PAGE 1 HEADER ============
+  const BAND_H = 52;
+  doc.setFillColor(...C.cream);
+  doc.rect(0, 0, PAGE_W, BAND_H, 'F');
+  doc.setFillColor(...C.gold);
+  doc.rect(0, 0, PAGE_W, 1.6, 'F');
 
-  // Top decorative border with pattern
-  doc.setFillColor(...COLORS.burgundy);
-  doc.rect(0, 0, 210, 8, 'F');
-  drawPatternBorder(doc, 0, 2, 210);
+  const logoH = 31;
+  const logoW = (logoH * LOGO_FULL_JPEG.width) / LOGO_FULL_JPEG.height;
+  doc.addImage(LOGO_FULL_JPEG.dataUrl, 'JPEG', (PAGE_W - logoW) / 2, 7, logoW, logoH, 'logo-full', 'FAST');
 
-  // Logo placeholder with ornamental frame
-  const logoX = 85;
-  const logoY = 14;
-  const logoWidth = 40;
-  const logoHeight = 20;
-
-  // Logo background
-  doc.setFillColor(255, 255, 255);
-  doc.roundedRect(logoX, logoY, logoWidth, logoHeight, 2, 2, 'F');
-
-  // Decorative border around logo
-  drawDecorativeBorder(doc, logoX - 2, logoY - 2, logoWidth + 4, logoHeight + 4);
-
-  // Logo placeholder text
-  doc.setTextColor(...COLORS.gold);
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'italic');
-  doc.text('[LOGO]', logoX + logoWidth/2, logoY + logoHeight/2 + 1, { align: 'center' });
-
-  // Company name below logo
-  doc.setTextColor(...COLORS.burgundy);
-  doc.setFontSize(26);
-  doc.setFont('times', 'bold');
-  doc.text('LILA CATERING', 105, 45, { align: 'center' });
-
-  // Tagline with decorative elements
-  doc.setFontSize(9);
+  const tagline = t('menuBuilder.pdf.header.tagline').toUpperCase();
   doc.setFont('helvetica', 'normal');
-  doc.setTextColor(...COLORS.gold);
-  const tagline = t('menuBuilder.pdf.header.tagline');
-  doc.text('✦  ' + tagline + '  ✦', 105, 52, { align: 'center' });
+  doc.setFontSize(7);
+  doc.setTextColor(...C.goldText);
+  const tagCs = 1.1;
+  doc.text(tagline, (PAGE_W - spacedWidth(doc, tagline, tagCs)) / 2, 45, { charSpace: tagCs });
 
-  // Quote title
-  doc.setFontSize(11);
-  doc.setFont('times', 'italic');
-  doc.setTextColor(...COLORS.darkText);
-  doc.text(t('menuBuilder.pdf.header.title'), 105, 58, { align: 'center' });
+  ornamentRule(doc, PAGE_W / 2, BAND_H, 40);
 
-  // Decorative divider after header
-  drawSectionDivider(doc, 65);
+  doc.setFont('times', 'normal');
+  doc.setFontSize(22);
+  doc.setTextColor(...C.brown);
+  doc.text(docTitle, PAGE_W / 2, 66, { align: 'center' });
 
-  // ============ EVENT DETAILS SECTION ============
-  let yPos = 75;
+  let y = 74;
 
-  // Section title with decorative background
-  doc.setFillColor(...COLORS.cream);
-  doc.roundedRect(20, yPos - 6, 170, 10, 1, 1, 'F');
+  // ---- layout helpers ----
+  const ensureSpace = (needed: number) => {
+    if (y + needed > CONTENT_BOTTOM) {
+      doc.addPage();
+      y = CONTENT_TOP;
+      return true;
+    }
+    return false;
+  };
 
-  doc.setFontSize(14);
-  doc.setFont('times', 'bold');
-  doc.setTextColor(...COLORS.burgundy);
-  doc.text(t('menuBuilder.pdf.eventDetails'), 25, yPos);
+  const SECTION_H = 11;
+  const sectionTitle = (text: string) => {
+    y += 4;
+    diamond(doc, M_X + 1.4, y - 1.4, 1.4);
+    doc.setFont('times', 'bold');
+    doc.setFontSize(14);
+    doc.setTextColor(...C.brown);
+    doc.text(text, M_X + 5, y);
+    const end = M_X + 5 + doc.getTextWidth(text) + 4;
+    doc.setDrawColor(...C.goldSoft);
+    doc.setLineWidth(0.3);
+    doc.line(end, y - 1.4, PAGE_W - M_X, y - 1.4);
+    y += SECTION_H - 4;
+  };
 
-  // Small decorative element
-  doc.setFillColor(...COLORS.gold);
-  doc.circle(185, yPos - 2, 1.2, 'F');
+  const COURSE_H = 8;
+  const courseTitle = (text: string, withHead: boolean) => {
+    y += 4.5;
+    doc.setFont('times', 'italic');
+    doc.setFontSize(12);
+    doc.setTextColor(...C.goldText);
+    doc.text(text, M_X, y);
+    y += withHead ? 2.5 : 1;
+  };
 
-  yPos += 10;
-
-  // Event details in elegant layout
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(...COLORS.darkText);
-
-  const locale = lang === 'nl' ? 'nl-NL' : lang === 'fr' ? 'fr-FR' : 'en-US';
+  // ============ EVENT DETAILS ============
+  const locale = lang === 'nl' ? 'nl-NL' : lang === 'fr' ? 'fr-FR' : 'en-GB';
   const eventDateFormatted = new Date(data.eventDate + 'T00:00:00').toLocaleDateString(locale, {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
-
   const eventTypeTranslation = t(`menuBuilder.eventType.types.${data.eventType}.name`);
 
-  // Detail boxes with subtle backgrounds
-  const detailsBoxY = yPos;
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(...COLORS.lightGold);
-  doc.setLineWidth(0.3);
-  doc.roundedRect(20, detailsBoxY, 170, 22, 2, 2, 'FD');
+  sectionTitle(t('menuBuilder.pdf.eventDetails'));
+  {
+    const cols: { label: string; value: string; w: number }[] = [
+      { label: t('menuBuilder.pdf.eventType'), value: eventTypeTranslation, w: 52 },
+      { label: t('menuBuilder.pdf.eventDate'), value: eventDateFormatted, w: 76 },
+      { label: t('menuBuilder.pdf.numberOfGuests'), value: String(data.guestCount), w: 42 },
+    ];
+    doc.setFont('times', 'normal');
+    doc.setFontSize(12);
+    const valueLines = cols.map((c) => doc.splitTextToSize(c.value, c.w - 10) as string[]);
+    const maxLines = Math.max(...valueLines.map((l) => l.length));
+    const boxH = 15 + (maxLines - 1) * 5;
+    doc.setFillColor(...C.cream);
+    doc.rect(M_X, y, CONTENT_W, boxH, 'F');
+    doc.setFillColor(...C.gold);
+    doc.rect(M_X, y, 0.8, boxH, 'F');
+    let x = M_X;
+    cols.forEach((c, i) => {
+      if (i > 0) {
+        doc.setDrawColor(...C.goldSoft);
+        doc.setLineWidth(0.3);
+        doc.line(x, y + 3, x, y + boxH - 3);
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.5);
+      doc.setTextColor(...C.goldText);
+      doc.text(c.label.toUpperCase(), x + 6, y + 5.5, { charSpace: 0.4 });
+      doc.setFont('times', 'normal');
+      doc.setFontSize(12);
+      doc.setTextColor(...C.ink);
+      doc.text(valueLines[i], x + 6, y + 11);
+      x += c.w;
+    });
+    y += boxH + 6;
+  }
 
-  // Grid layout for details
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(...COLORS.gold);
-  doc.text(t('menuBuilder.pdf.eventType'), 25, yPos + 5);
-  doc.text(t('menuBuilder.pdf.eventDate'), 25, yPos + 12);
-  doc.text(t('menuBuilder.pdf.numberOfGuests'), 25, yPos + 19);
+  // ============ TABLE STYLE ============
+  const COL_W = [58, 62, 25, 25];
+  const ROW_EST = 10; // rough height of one body row, for keep-together checks
+  const HEAD_EST = 8;
 
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(...COLORS.darkText);
-  doc.text(eventTypeTranslation, 75, yPos + 5);
-  doc.text(eventDateFormatted, 75, yPos + 12);
-  doc.text(data.guestCount.toString(), 75, yPos + 19);
-
-  yPos += 30;
-
-  // Decorative divider
-  drawSectionDivider(doc, yPos);
-  yPos += 10;
-
-  // ============ MENU SELECTION SECTION ============
-  doc.setFillColor(...COLORS.cream);
-  doc.roundedRect(20, yPos - 6, 170, 10, 1, 1, 'F');
-
-  doc.setFontSize(14);
-  doc.setFont('times', 'bold');
-  doc.setTextColor(...COLORS.burgundy);
-  doc.text(t('menuBuilder.pdf.menuSelection'), 25, yPos);
-
-  doc.setFillColor(...COLORS.gold);
-  doc.circle(185, yPos - 2, 1.2, 'F');
-
-  yPos += 8;
-
-  // Group items by category
-  const appetizers = data.selectedItems.filter(item => item.category === 'appetizer');
-  const starters = data.selectedItems.filter(item => item.category === 'starter');
-  const mains = data.selectedItems.filter(item => item.category === 'main');
-  const desserts = data.selectedItems.filter(item => item.category === 'dessert');
-
-  // Build a dish table row from a MenuItem using the new pricing model.
-  // - included items: per-guest column shows the "included" label, total is €0,00
-  // - flatFee items: surcharge is a one-time fee, not multiplied by guests
-  // - normal items: per-guest = surcharge, total = surcharge × guests
-  const buildDishRow = (item: MenuItem): string[] => {
-    let perGuest: string;
-    let total: string;
-    if (item.included) {
-      perGuest = t('menuBuilder.pdf.included');
-      total = formatEuro(0);
-    } else if (item.flatFee) {
-      const fee = dishSurcharge(item, data.prices);
-      perGuest = `${formatEuro(fee)} (1×)`;
-      total = formatEuro(fee);
-    } else {
-      const surcharge = dishSurcharge(item, data.prices);
-      perGuest = formatEuro(surcharge);
-      total = formatEuro(surcharge * data.guestCount);
-    }
-    return [item.name, item.description, perGuest, total];
-  };
-
-  // Enhanced table styling
-  const tableConfig = {
-    theme: 'plain' as const,
+  const baseTable = (head: string[], body: RowInput[], showHead: boolean): UserOptions => ({
+    startY: y,
+    head: [head.map((h) => h.toUpperCase())],
+    body,
+    theme: 'plain',
+    showHead: showHead ? 'everyPage' : 'never',
+    rowPageBreak: 'avoid',
+    margin: { left: M_X, right: M_X, top: CONTENT_TOP, bottom: PAGE_H - CONTENT_BOTTOM },
     styles: {
+      font: 'helvetica',
       fontSize: 9,
-      cellPadding: 4,
-      lineColor: COLORS.lightGold,
-      lineWidth: 0.1,
+      textColor: C.ink,
+      cellPadding: { top: 2.8, bottom: 2.8, left: 2, right: 2 },
+      lineColor: C.goldSoft,
+      lineWidth: { bottom: 0.2 },
+      valign: 'middle',
+      overflow: 'linebreak',
     },
     headStyles: {
-      fillColor: COLORS.burgundy,
-      textColor: [255, 255, 255] as [number, number, number],
-      fontStyle: 'bold' as const,
-      fontSize: 9,
-      halign: 'center' as const,
-    },
-    bodyStyles: {
-      textColor: COLORS.darkText,
-    },
-    alternateRowStyles: {
-      fillColor: COLORS.warmWhite,
+      font: 'helvetica',
+      fontStyle: 'bold',
+      fontSize: 6.5,
+      textColor: C.goldText,
+      lineColor: C.gold,
+      lineWidth: { bottom: 0.4 },
+      cellPadding: { top: 2, bottom: 2, left: 2, right: 2 },
     },
     columnStyles: {
-      0: { cellWidth: 45, fontStyle: 'bold' as const },
-      1: { cellWidth: 75, fontSize: 8 },
-      2: { cellWidth: 25, halign: 'right' as const },
-      3: { cellWidth: 25, halign: 'right' as const, fontStyle: 'bold' as const, textColor: COLORS.burgundy },
+      0: { cellWidth: COL_W[0], font: 'times', fontStyle: 'bold', fontSize: 10.5, textColor: C.brown },
+      1: { cellWidth: COL_W[1], fontSize: 8, textColor: C.muted },
+      2: { cellWidth: COL_W[2], halign: 'right' },
+      3: { cellWidth: COL_W[3], halign: 'right', fontStyle: 'bold', textColor: C.brown },
     },
-    margin: { left: 20, right: 20 },
+    didParseCell: (hook) => {
+      if (hook.section === 'head' && hook.column.index >= 2) hook.cell.styles.halign = 'right';
+    },
+  });
+
+  const runTable = (opts: UserOptions) => {
+    autoTable(doc, opts);
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   };
 
-  // Appetizers
-  if (appetizers.length > 0) {
-    yPos += 3;
-    doc.setFontSize(11);
-    doc.setFont('times', 'italic');
-    doc.setTextColor(...COLORS.gold);
-    doc.text('◆ ' + t('menuBuilder.pdf.appetizers'), 20, yPos);
+  // ============ MENU ============
+  // Build a dish row using the pricing model.
+  // - included: per-guest shows the "included" label, total € 0,00
+  // - flatFee:  one-time fee, not multiplied by guests
+  // - normal:   per-guest = surcharge, total = surcharge × guests
+  const buildDishRow = (item: MenuItem): string[] => {
+    if (item.included) return [item.name, item.description, t('menuBuilder.pdf.included'), money(0)];
+    const fee = dishSurcharge(item, data.prices);
+    if (item.flatFee) return [item.name, item.description, `${money(fee)} (1×)`, money(fee)];
+    return [item.name, item.description, money(fee), money(fee * data.guestCount)];
+  };
 
-    const appetizerRows = appetizers.map(buildDishRow);
+  // Every course that has selections is shown, in menu order; any item with an
+  // unexpected category is still listed (never silently dropped).
+  const COURSES: { cat: MenuCategory; label: string }[] = [
+    { cat: 'appetizer', label: t('menuBuilder.pdf.appetizers') },
+    { cat: 'starter', label: t('menuBuilder.pdf.starters') },
+    { cat: 'main', label: t('menuBuilder.pdf.mainCourses') },
+    { cat: 'dessert', label: t('menuBuilder.pdf.desserts') },
+  ];
+  const known = new Set<string>(COURSES.map((c) => c.cat));
+  const groups = COURSES.map((c) => ({
+    label: c.label,
+    items: data.selectedItems.filter((i) => i.category === c.cat),
+  }));
+  const other = data.selectedItems.filter((i) => !known.has(i.category));
+  if (other.length) groups.push({ label: t('menuBuilder.pdf.menuSelection'), items: other });
+  const menuGroups = groups.filter((g) => g.items.length > 0);
 
-    autoTable(doc, {
-      startY: yPos + 2,
-      head: [[t('menuBuilder.pdf.tableHeaders.dish'), t('menuBuilder.pdf.tableHeaders.description'), t('menuBuilder.pdf.tableHeaders.pricePerGuest'), t('menuBuilder.pdf.tableHeaders.total')]],
-      body: appetizerRows,
-      ...tableConfig,
+  const dishHead = [
+    t('menuBuilder.pdf.tableHeaders.dish'),
+    t('menuBuilder.pdf.tableHeaders.description'),
+    t('menuBuilder.pdf.tableHeaders.pricePerGuest'),
+    t('menuBuilder.pdf.tableHeaders.total'),
+  ];
+
+  if (menuGroups.length > 0) {
+    const firstRows = Math.min(menuGroups[0].items.length, 2);
+    ensureSpace(4 + SECTION_H + COURSE_H + HEAD_EST + firstRows * ROW_EST);
+    sectionTitle(t('menuBuilder.pdf.menuSelection'));
+    menuGroups.forEach((g, gi) => {
+      // Keep the course title together with (at least) its first two dishes.
+      const movedToNewPage = ensureSpace(3 + COURSE_H + HEAD_EST + Math.min(g.items.length, 2) * ROW_EST);
+      if (gi > 0) y += 3;
+      // Column headings once at the top of the menu, and again at the top of a page.
+      const withHead = gi === 0 || movedToNewPage;
+      courseTitle(g.label, withHead);
+      runTable(baseTable(dishHead, g.items.map(buildDishRow), withHead));
     });
-
-    yPos = (doc as any).lastAutoTable.finalY + 8;
+    y += 7;
   }
 
-  // Starters
-  if (starters.length > 0) {
-    yPos += 3;
-    doc.setFontSize(11);
-    doc.setFont('times', 'italic');
-    doc.setTextColor(...COLORS.gold);
-    doc.text('◆ ' + t('menuBuilder.pdf.starters'), 20, yPos);
-
-    const starterRows = starters.map(buildDishRow);
-
-    autoTable(doc, {
-      startY: yPos + 2,
-      head: [[t('menuBuilder.pdf.tableHeaders.dish'), t('menuBuilder.pdf.tableHeaders.description'), t('menuBuilder.pdf.tableHeaders.pricePerGuest'), t('menuBuilder.pdf.tableHeaders.total')]],
-      body: starterRows,
-      ...tableConfig,
-    });
-
-    yPos = (doc as any).lastAutoTable.finalY + 8;
-  }
-
-  // Mains
-  if (mains.length > 0) {
-    doc.setFontSize(11);
-    doc.setFont('times', 'italic');
-    doc.setTextColor(...COLORS.gold);
-    doc.text('◆ ' + t('menuBuilder.pdf.mainCourses'), 20, yPos);
-
-    const mainRows = mains.map(buildDishRow);
-
-    autoTable(doc, {
-      startY: yPos + 2,
-      head: [[t('menuBuilder.pdf.tableHeaders.dish'), t('menuBuilder.pdf.tableHeaders.description'), t('menuBuilder.pdf.tableHeaders.pricePerGuest'), t('menuBuilder.pdf.tableHeaders.total')]],
-      body: mainRows,
-      ...tableConfig,
-    });
-
-    yPos = (doc as any).lastAutoTable.finalY + 8;
-  }
-
-  // Desserts
-  if (desserts.length > 0) {
-    doc.setFontSize(11);
-    doc.setFont('times', 'italic');
-    doc.setTextColor(...COLORS.gold);
-    doc.text('◆ ' + t('menuBuilder.pdf.desserts'), 20, yPos);
-
-    const dessertRows = desserts.map(buildDishRow);
-
-    autoTable(doc, {
-      startY: yPos + 2,
-      head: [[t('menuBuilder.pdf.tableHeaders.dish'), t('menuBuilder.pdf.tableHeaders.description'), t('menuBuilder.pdf.tableHeaders.pricePerGuest'), t('menuBuilder.pdf.tableHeaders.total')]],
-      body: dessertRows,
-      ...tableConfig,
-    });
-
-    yPos = (doc as any).lastAutoTable.finalY + 8;
-  }
-
-  // Decorative divider
-  drawSectionDivider(doc, yPos);
-  yPos += 10;
-
-  // ============ ADDITIONAL SERVICES SECTION ============
-  doc.setFillColor(...COLORS.cream);
-  doc.roundedRect(20, yPos - 6, 170, 10, 1, 1, 'F');
-
-  doc.setFontSize(14);
-  doc.setFont('times', 'bold');
-  doc.setTextColor(...COLORS.burgundy);
-  doc.text(t('menuBuilder.pdf.additionalServices'), 25, yPos);
-
-  doc.setFillColor(...COLORS.gold);
-  doc.circle(185, yPos - 2, 1.2, 'F');
-
-  yPos += 8;
-
-  const extrasRows = [];
+  // ============ ADDITIONAL SERVICES ============
+  const extrasRows: string[][] = [];
 
   // Standard table service is always included with every package.
   extrasRows.push([
     t('menuBuilder.pdf.extras.standardService'),
     t('menuBuilder.pdf.extras.standardServiceDesc'),
     t('menuBuilder.pdf.included'),
-    formatEuro(0),
+    money(0),
   ]);
 
   if (data.coffeeLuxe) {
     extrasRows.push([
       t('menuBuilder.pdf.extras.coffeeLuxe'),
       t('menuBuilder.pdf.extras.coffeeLuxeDesc'),
-      formatEuro(data.prices.coffeeLuxePerGuest),
-      formatEuro(data.prices.coffeeLuxePerGuest * data.guestCount)
+      money(data.prices.coffeeLuxePerGuest),
+      money(data.prices.coffeeLuxePerGuest * data.guestCount),
     ]);
   }
 
@@ -436,8 +338,8 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t('menuBuilder.pdf.extras.cookiesLuxe'),
       t('menuBuilder.pdf.extras.cookiesLuxeDesc'),
-      formatEuro(data.prices.cookiesLuxePerGuest),
-      formatEuro(data.prices.cookiesLuxePerGuest * data.guestCount)
+      money(data.prices.cookiesLuxePerGuest),
+      money(data.prices.cookiesLuxePerGuest * data.guestCount),
     ]);
   }
 
@@ -447,8 +349,8 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t(`menuBuilder.extras.items.${id}`),
       t('menuBuilder.extras.tableExtrasLabel'),
-      formatEuro(price),
-      formatEuro(price * data.guestCount),
+      money(price),
+      money(price * data.guestCount),
     ]);
   });
 
@@ -457,8 +359,8 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t('menuBuilder.extras.cookieBuffetName'),
       t('menuBuilder.extras.extraServicesLabel'),
-      formatEuro(data.prices.cookieBuffetFee),
-      formatEuro(data.prices.cookieBuffetFee),
+      `${money(data.prices.cookieBuffetFee)} (1×)`,
+      money(data.prices.cookieBuffetFee),
     ]);
   }
 
@@ -469,29 +371,29 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t(`menuBuilder.extras.teaShows.${teaShow}`),
       t('menuBuilder.extras.teaShowLabel'),
-      '-',
-      fee === 0 ? t('menuBuilder.pdf.included') : formatEuro(fee),
+      '–',
+      fee === 0 ? t('menuBuilder.pdf.included') : money(fee),
     ]);
   }
 
   // Decoration — tables × per-table price ('included' = €0, 'onrequest' quoted by the office).
   if (data.decoration) {
     const dc = data.decorationCost;
-    let unit = '-';
+    let desc = t('menuBuilder.pdf.extras.decoration');
     let amount = t('menuBuilder.pdf.included');
     if (dc && typeof dc.perTable === 'number') {
-      unit = fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, data.prices, {
+      desc += '\n' + fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, data.prices, {
         tables: dc.tables,
-        price: formatPriceText(lang, dc.perTable),
+        price: money(dc.perTable),
       });
-      amount = formatEuro(dc.fee);
+      amount = money(dc.fee);
     } else if (dc?.perTable === 'onrequest') {
       amount = t('menuBuilder.decoration.onRequestShort');
     }
     extrasRows.push([
       t(`menuBuilder.decoration.collections.${data.decoration}.name`),
-      t('menuBuilder.pdf.extras.decoration'),
-      unit,
+      desc,
+      '–',
       amount,
     ]);
   }
@@ -502,110 +404,140 @@ export const generateOffertePDF = (data: OfferteData): jsPDF => {
     extrasRows.push([
       t('menuBuilder.pdf.extras.transport'),
       venueLabel,
-      '-',
-      data.transportOnRequest ? t('menuBuilder.pdf.onRequest') : formatEuro(data.transportFee ?? 0)
+      '–',
+      data.transportOnRequest ? t('menuBuilder.pdf.onRequest') : money(data.transportFee ?? 0),
     ]);
   }
 
+  ensureSpace(4 + SECTION_H + HEAD_EST + Math.min(extrasRows.length, 2) * ROW_EST);
+  sectionTitle(t('menuBuilder.pdf.additionalServices'));
   if (extrasRows.length > 0) {
-    autoTable(doc, {
-      startY: yPos,
-      head: [[t('menuBuilder.pdf.tableHeaders.service'), t('menuBuilder.pdf.tableHeaders.description'), t('menuBuilder.pdf.tableHeaders.pricePerGuest'), t('menuBuilder.pdf.tableHeaders.total')]],
-      body: extrasRows,
-      ...tableConfig,
-    });
-
-    yPos = (doc as any).lastAutoTable.finalY + 8;
+    runTable(
+      baseTable(
+        [
+          t('menuBuilder.pdf.tableHeaders.service'),
+          t('menuBuilder.pdf.tableHeaders.description'),
+          t('menuBuilder.pdf.tableHeaders.pricePerGuest'),
+          t('menuBuilder.pdf.tableHeaders.total'),
+        ],
+        extrasRows,
+        true
+      )
+    );
+    y += 8;
   } else {
-    doc.setFontSize(9);
     doc.setFont('helvetica', 'italic');
-    doc.setTextColor(120, 120, 120);
-    doc.text(t('menuBuilder.pdf.noServices'), 25, yPos + 5);
-    yPos += 15;
+    doc.setFontSize(9);
+    doc.setTextColor(...C.muted);
+    doc.text(t('menuBuilder.pdf.noServices'), M_X, y + 4);
+    y += 12;
   }
 
-  // Decorative divider
-  drawSectionDivider(doc, yPos);
-  yPos += 12;
+  // ============ TOTAL ============
+  const totalText = money(data.totalPrice);
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(7.5);
+  const disclaimerLines = doc.splitTextToSize(
+    t('menuBuilder.pdf.priceDisclaimer'),
+    CONTENT_W - 12
+  ) as string[];
 
-  // ============ TOTAL PRICE SECTION ============
-  // Elegant total box with Moroccan border
-  const totalBoxHeight = 28;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  const notes = [
+    t('menuBuilder.pdf.footerNote1'),
+    fillPriceText(t('menuBuilder.pdf.footerNote2'), lang, data.prices),
+  ].map((n) => doc.splitTextToSize(n, CONTENT_W - 6) as string[]);
+  const notesH = notes.reduce((h, l) => h + l.length * 3.5 + 1.5, 0);
 
-  // Background with gradient effect
-  doc.setFillColor(...COLORS.cream);
-  doc.roundedRect(20, yPos, 170, totalBoxHeight, 3, 3, 'F');
+  const boxH = 19.5 + disclaimerLines.length * 3.3;
+  ensureSpace(boxH + 8 + notesH);
 
-  // Decorative border
-  doc.setDrawColor(...COLORS.gold);
-  doc.setLineWidth(1);
-  doc.roundedRect(20, yPos, 170, totalBoxHeight, 3, 3, 'S');
+  doc.setFillColor(...C.cream);
+  doc.rect(M_X, y, CONTENT_W, boxH, 'F');
+  doc.setDrawColor(...C.gold);
+  doc.setLineWidth(0.6);
+  doc.line(M_X, y, PAGE_W - M_X, y);
+  doc.setLineWidth(0.25);
+  doc.line(M_X, y + boxH, PAGE_W - M_X, y + boxH);
+  diamond(doc, PAGE_W / 2, y, 1.4);
 
-  // Inner accent border
-  doc.setDrawColor(...COLORS.burgundy);
-  doc.setLineWidth(0.3);
-  doc.roundedRect(22, yPos + 2, 166, totalBoxHeight - 4, 2, 2, 'S');
+  doc.setFont('times', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(...C.brown);
+  doc.text(t('menuBuilder.pdf.estimatedTotal'), M_X + 6, y + 11);
 
-  // Corner ornaments
-  doc.setFillColor(...COLORS.gold);
-  [24, 186].forEach(x => {
-    [yPos + 4, yPos + totalBoxHeight - 4].forEach(y => {
-      doc.circle(x, y, 1, 'F');
-    });
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(7.5);
+  doc.setTextColor(...C.muted);
+  doc.setDrawColor(...C.goldSoft);
+  doc.setLineWidth(0.2);
+  doc.line(M_X + 6, y + 14.5, PAGE_W - M_X - 6, y + 14.5);
+  doc.text(disclaimerLines, M_X + 6, y + 19, { lineHeightFactor: 1.3 });
+
+  doc.setFont('times', 'bold');
+  doc.setFontSize(20);
+  doc.setTextColor(...C.brown);
+  doc.text(totalText, PAGE_W - M_X - 6, y + 11.3, { align: 'right' });
+
+  y += boxH + 8;
+
+  // ============ FOOTNOTES ============
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(...C.muted);
+  notes.forEach((lines) => {
+    diamond(doc, M_X + 1.2, y - 1, 0.8);
+    doc.text(lines, M_X + 5, y, { lineHeightFactor: 1.35 });
+    y += lines.length * 3.5 + 1.5;
   });
 
-  // Total label
-  doc.setFontSize(13);
-  doc.setFont('times', 'bold');
-  doc.setTextColor(...COLORS.burgundy);
-  doc.text(t('menuBuilder.pdf.estimatedTotal'), 30, yPos + 12);
+  // ============ RUNNING HEADER + FOOTER (every page) ============
+  const pageCount = doc.internal.pages.length - 1;
+  for (let p = 1; p <= pageCount; p++) {
+    doc.setPage(p);
 
-  // Total amount - prominently displayed
-  doc.setFontSize(22);
-  doc.setFont('times', 'bold');
-  doc.setTextColor(...COLORS.gold);
-  doc.text(formatEuro(data.totalPrice), 180, yPos + 13, { align: 'right' });
+    if (p > 1) {
+      doc.setFillColor(...C.gold);
+      doc.rect(0, 0, PAGE_W, 1.6, 'F');
+      const mh = 13;
+      const mw = (mh * LOGO_MARK_JPEG.width) / LOGO_MARK_JPEG.height;
+      doc.addImage(LOGO_MARK_JPEG.dataUrl, 'JPEG', M_X, 7, mw, mh, 'logo-mark', 'FAST');
+      doc.setFont('times', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(...C.brown);
+      doc.text('Lila Catering', M_X + mw + 3, 15.5);
+      doc.setFont('times', 'italic');
+      doc.setFontSize(10);
+      doc.setTextColor(...C.muted);
+      doc.text(docTitle, PAGE_W - M_X, 15.5, { align: 'right' });
+      doc.setDrawColor(...C.goldSoft);
+      doc.setLineWidth(0.3);
+      doc.line(M_X, 23, PAGE_W - M_X, 23);
+    }
 
-  // Price disclaimer
-  doc.setFontSize(7);
-  doc.setFont('helvetica', 'italic');
-  doc.setTextColor(100, 100, 100);
-  doc.text(t('menuBuilder.pdf.priceDisclaimer'), 30, yPos + 22, { maxWidth: 150 });
+    const fy = PAGE_H - 13;
+    doc.setDrawColor(...C.gold);
+    doc.setLineWidth(0.3);
+    doc.line(M_X, fy - 4.5, PAGE_W - M_X, fy - 4.5);
 
-  // ============ FOOTER NOTES ============
-  yPos += totalBoxHeight + 12;
+    doc.setFont('times', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...C.brown);
+    const brand = 'Lila Catering';
+    doc.text(brand, M_X, fy);
+    const brandW = doc.getTextWidth(brand);
 
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(90, 90, 90);
-  doc.text('✦  ' + t('menuBuilder.pdf.footerNote1'), 20, yPos);
-  yPos += 5;
-  doc.text('✦  ' + fillPriceText(t('menuBuilder.pdf.footerNote2'), lang, data.prices), 20, yPos, { maxWidth: 170 });
-
-  // ============ FOOTER BAR ============
-  const pageHeight = doc.internal.pageSize.height;
-
-  // Footer with pattern
-  doc.setFillColor(...COLORS.burgundy);
-  doc.rect(0, pageHeight - 25, 210, 25, 'F');
-
-  // Top border pattern
-  drawPatternBorder(doc, 0, pageHeight - 25, 210);
-
-  // Decorative line
-  doc.setDrawColor(...COLORS.gold);
-  doc.setLineWidth(0.5);
-  doc.line(20, pageHeight - 18, 190, pageHeight - 18);
-
-  // Footer text
-  doc.setTextColor(...COLORS.warmWhite);
-  doc.setFontSize(10);
-  doc.setFont('times', 'bold');
-  doc.text('LILA CATERING', 105, pageHeight - 12, { align: 'center' });
-
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.text('info@lilacatering.com  •  +31 (0)6 1234 5678', 105, pageHeight - 6, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(...C.muted);
+    doc.text(
+      `${CONTACT.email}   ·   ${CONTACT.phone}   ·   ${CONTACT.web}`,
+      M_X + brandW + 5,
+      fy
+    );
+    doc.text(`${p} / ${pageCount}`, PAGE_W - M_X, fy, { align: 'right' });
+  }
 
   return doc;
 };

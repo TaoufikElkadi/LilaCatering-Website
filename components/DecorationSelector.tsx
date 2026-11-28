@@ -6,7 +6,8 @@ import Image from 'next/image';
 import { Check, ArrowRight } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { StepHeader, StarSeal } from './MenuDecor';
-import type { DecorationId, DecorationPrice } from '@/lib/decoration';
+import { decorationImages, type DecorationId, type DecorationPrice } from '@/lib/decoration';
+import DecorationGallery from './DecorationGallery';
 import type { PublicPrices } from '@/lib/price-config';
 import { formatPriceText, type Lang } from '@/utils/translations';
 import { usePrices } from './PricesProvider';
@@ -73,6 +74,9 @@ function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
 
   const category = DECORATION_CATEGORIES.find((c) => c.id === activeCategory)!;
 
+  // Collection whose photo gallery is open (viewing only).
+  const [galleryId, setGalleryId] = useState<DecorationCollectionId | null>(null);
+
   return (
     <div className="space-y-8">
       <StepHeader title={t('menuBuilder.decoration.title')} subtitle={t('menuBuilder.decoration.subtitle')} />
@@ -132,85 +136,116 @@ function DecorationSelector({ selection, onSelect }: DecorationSelectorProps) {
             {category.collections.map((id, index) => {
               const isActive = selection === id;
               return (
-                <motion.button
+                <motion.div
                   key={id}
-                  type="button"
-                  onClick={() => onSelect(id)}
                   initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.45, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] }}
-                  whileTap={{ scale: 0.99 }}
-                  className={`group block w-full text-left transition-[padding,background-color] duration-300 ${
-                    isActive ? 'p-1.5 bg-[#9E7F57]' : 'p-0'
-                  }`}
+                  className="relative"
                 >
-                  <div
-                    className={`grid grid-cols-1 lg:grid-cols-[52%_1fr] bg-[#faf6ee] transition-shadow duration-500 ${
-                      isActive
-                        ? 'shadow-[0_24px_60px_-26px_rgba(120,90,40,0.55)]'
-                        : 'border border-[#e2d8c5] shadow-[0_12px_32px_-22px_rgba(60,45,25,0.3)] group-hover:border-[#d0bd94] group-hover:shadow-[0_22px_54px_-26px_rgba(80,60,30,0.4)]'
+                  <motion.div
+                    onClick={() => onSelect(id)}
+                    whileTap={{ scale: 0.99 }}
+                    className={`group block w-full cursor-pointer text-left transition-[padding,background-color] duration-300 ${
+                      isActive ? 'p-1.5 bg-[#9E7F57]' : 'p-0'
                     }`}
                   >
-                    {/* Collection photo */}
-                    <div className="relative h-56 sm:h-72 lg:h-auto lg:min-h-[320px] overflow-hidden bg-[#d8d2c6]">
-                      <Image
-                        src={`/images/decorations/${id}.jpg`}
-                        alt={t(`menuBuilder.decoration.collections.${id}.name`)}
-                        fill
-                        className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                        sizes="(max-width: 1024px) 100vw, 52vw"
-                      />
-                      {isActive && (
-                        <motion.span
-                          initial={{ opacity: 0, y: -8, scale: 0.9 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
-                          transition={{ type: 'spring', stiffness: 460, damping: 26 }}
-                          className="absolute top-4 left-4 inline-flex items-center gap-2 bg-[#9E7F57] text-white text-[11px] font-medium uppercase tracking-[0.22em] px-4 py-2"
-                        >
-                          <Check className="w-3.5 h-3.5" strokeWidth={3} />
-                          {t('menuBuilder.decoration.chosen')}
-                        </motion.span>
-                      )}
-                      {/* Price per table */}
-                      <span className="absolute bottom-0 right-0 bg-[#1f1f1f]/85 text-white text-[11px] sm:text-xs font-light tracking-[0.06em] px-3.5 py-2">
-                        {decorationPriceLabel(id, t, prices, lang)}
-                      </span>
-                    </div>
-
-                    {/* Detail panel */}
-                    <div className="flex flex-col justify-center px-6 sm:px-9 py-7 sm:py-8">
-                      <h4 className="text-xl sm:text-2xl font-serif font-light tracking-[0.12em] text-[#1f1f1f] uppercase">
-                        {t(`menuBuilder.decoration.collections.${id}.name`)}
-                      </h4>
-
-                      <div className="flex items-center gap-3 mt-3 mb-4">
-                        <span className="h-px w-8 bg-gradient-to-r from-[#C19A5B]/70 to-transparent" />
-                        <StarSeal className="w-2.5 h-2.5 text-[#C19A5B]" />
-                        <span className="h-px w-8 bg-gradient-to-l from-[#C19A5B]/70 to-transparent" />
-                      </div>
-
-                      <p className="text-[13px] sm:text-sm text-[#5f584d] leading-relaxed font-light">
-                        {t(`menuBuilder.decoration.collections.${id}.description`)}
-                      </p>
-
-                      <span
-                        className={`mt-7 inline-flex items-center justify-center gap-2 w-full border py-3 text-[11px] uppercase tracking-[0.24em] transition-colors duration-300 ${
-                          isActive
-                            ? 'border-[#C19A5B] bg-[#C19A5B]/10 text-[#a8824a]'
-                            : 'border-[#d8c9a6] text-[#a8824a] group-hover:border-[#C19A5B] group-hover:bg-[#C19A5B]/[0.06]'
-                        }`}
+                    <div
+                      className={`grid grid-cols-1 lg:grid-cols-[52%_1fr] bg-[#faf6ee] transition-shadow duration-500 ${
+                        isActive
+                          ? 'shadow-[0_24px_60px_-26px_rgba(120,90,40,0.55)]'
+                          : 'border border-[#e2d8c5] shadow-[0_12px_32px_-22px_rgba(60,45,25,0.3)] group-hover:border-[#d0bd94] group-hover:shadow-[0_22px_54px_-26px_rgba(80,60,30,0.4)]'
+                      }`}
+                    >
+                      {/* Collection photo */}
+                      <button
+                        type="button"
+                        aria-pressed={isActive}
+                        aria-label={`${t('menuBuilder.decoration.galleryChoose')}: ${t(`menuBuilder.decoration.collections.${id}.name`)}`}
+                        className="relative block w-full h-56 sm:h-72 lg:h-auto lg:min-h-[320px] overflow-hidden bg-[#d8d2c6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]"
                       >
-                        {t('menuBuilder.decoration.viewCollection')}
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
-                      </span>
+                        <Image
+                          src={`/images/decorations/${id}.jpg`}
+                          alt={t(`menuBuilder.decoration.collections.${id}.name`)}
+                          fill
+                          className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                          sizes="(max-width: 1024px) 100vw, 52vw"
+                        />
+                        {isActive && (
+                          <motion.span
+                            initial={{ opacity: 0, y: -8, scale: 0.9 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            transition={{ type: 'spring', stiffness: 460, damping: 26 }}
+                            className="absolute top-4 left-4 inline-flex items-center gap-2 bg-[#9E7F57] text-white text-[11px] font-medium uppercase tracking-[0.22em] px-4 py-2"
+                          >
+                            <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                            {t('menuBuilder.decoration.chosen')}
+                          </motion.span>
+                        )}
+                        {/* Price per table */}
+                        <span className="absolute bottom-0 right-0 bg-[#1f1f1f]/85 text-white text-[11px] sm:text-xs font-light tracking-[0.06em] px-3.5 py-2">
+                          {decorationPriceLabel(id, t, prices, lang)}
+                        </span>
+                      </button>
+
+                      {/* Detail panel */}
+                      <div className="flex flex-col justify-center px-6 sm:px-9 py-7 sm:py-8">
+                        <h4 className="text-xl sm:text-2xl font-serif font-light tracking-[0.12em] text-[#1f1f1f] uppercase">
+                          {t(`menuBuilder.decoration.collections.${id}.name`)}
+                        </h4>
+
+                        <div className="flex items-center gap-3 mt-3 mb-4">
+                          <span className="h-px w-8 bg-gradient-to-r from-[#C19A5B]/70 to-transparent" />
+                          <StarSeal className="w-2.5 h-2.5 text-[#C19A5B]" />
+                          <span className="h-px w-8 bg-gradient-to-l from-[#C19A5B]/70 to-transparent" />
+                        </div>
+
+                        <p className="text-[13px] sm:text-sm text-[#5f584d] leading-relaxed font-light">
+                          {t(`menuBuilder.decoration.collections.${id}.description`)}
+                        </p>
+
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          onClick={(e) => {
+                            e.stopPropagation(); // view photos; don't also select
+                            setGalleryId(id);
+                          }}
+                          className={`mt-7 inline-flex items-center justify-center gap-2 w-full border py-3 text-[11px] uppercase tracking-[0.24em] transition-colors duration-300 hover:border-[#C19A5B] hover:bg-[#C19A5B]/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B] ${
+                            isActive
+                              ? 'border-[#C19A5B] bg-[#C19A5B]/10 text-[#a8824a]'
+                              : 'border-[#d8c9a6] text-[#a8824a] group-hover:border-[#C19A5B] group-hover:bg-[#C19A5B]/[0.06]'
+                          }`}
+                        >
+                          {t('menuBuilder.decoration.viewCollection')}
+                          <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </motion.button>
+                  </motion.div>
+                </motion.div>
               );
             })}
           </motion.div>
         </AnimatePresence>
       </div>
+
+      <AnimatePresence>
+        {galleryId && (
+          <DecorationGallery
+            key={galleryId}
+            title={t(`menuBuilder.decoration.collections.${galleryId}.name`)}
+            priceLabel={decorationPriceLabel(galleryId, t, prices, lang)}
+            images={decorationImages(galleryId)}
+            isChosen={selection === galleryId}
+            onChoose={() => {
+              onSelect(galleryId);
+              setGalleryId(null);
+            }}
+            onClose={() => setGalleryId(null)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Setup info + required hint */}
       <motion.div

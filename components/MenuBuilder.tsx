@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef, Fragment } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, Fragment, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig, animate, useMotionValue, useTransform, useAnimationControls } from 'framer-motion';
 import dynamic from 'next/dynamic';
@@ -51,6 +51,12 @@ const STARTER_TEMP_SUBS: Record<StarterTemp, MenuSubCategory[]> = {
   cold: ['salad'],
   hot: ['pastilla'],
 };
+
+// Pre-filled event times (aanvang / eten serveren / einde); the customer can
+// change them in the times step.
+const DEFAULT_EVENT_START = '18:00';
+const DEFAULT_FOOD_TIME = '21:00';
+const DEFAULT_EVENT_END = '01:00';
 
 // Same gold as the header's Offerte CTA.
 const GOLD = '#9E7F57';
@@ -112,6 +118,25 @@ function CarvedArch({ side }: { side: 'left' | 'right' }) {
           }}
         />
       </div>
+    </div>
+  );
+}
+
+// Small centred label over a group of dish cards ("Populair" / "Alle gerechten"),
+// in the builder's uppercase-tracked gold style.
+function DishGroupHeading({ id, star = false, children }: { id: string; star?: boolean; children: ReactNode }) {
+  return (
+    <div className="mb-5 sm:mb-7 flex items-center justify-center gap-3 sm:gap-4">
+      <span className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent to-[#C19A5B]/70" aria-hidden="true" />
+      <h4
+        id={id}
+        className="inline-flex items-center gap-2 text-[11px] sm:text-xs uppercase tracking-[0.28em]"
+        style={{ color: '#a8824a' }}
+      >
+        {star && <DecorStar className="w-3 h-3 text-[#C19A5B]" />}
+        {children}
+      </h4>
+      <span className="h-px w-10 sm:w-16 bg-gradient-to-l from-transparent to-[#C19A5B]/70" aria-hidden="true" />
     </div>
   );
 }
@@ -197,9 +222,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     setDecoration(id);
   }, []);
   const [selectedDate, setSelectedDate] = useState<string>('');
-  const [eventStart, setEventStart] = useState<string>('');
-  const [eventEnd, setEventEnd] = useState<string>('');
-  const [foodTime, setFoodTime] = useState<string>('');
+  const [eventStart, setEventStart] = useState<string>(DEFAULT_EVENT_START);
+  const [eventEnd, setEventEnd] = useState<string>(DEFAULT_EVENT_END);
+  const [foodTime, setFoodTime] = useState<string>(DEFAULT_FOOD_TIME);
   const [selectedLocation, setSelectedLocation] = useState<PlaceResult | null>(null);
   const [locationUnknown, setLocationUnknown] = useState<boolean>(false);
 
@@ -288,7 +313,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
   // The flow is one step per course (Hapjes / Voorgerechten / Hoofdgerechten /
   // Desserts) plus event, guests, service, decoration and date.
-  // Times are asked AFTER service (later in the flow, once the menu is set).
+  // Times are asked right AFTER decoration (late in the flow, once the menu is
+  // set); they come pre-filled, so the step never blocks.
   const STEP_DEFS: { step: FlowStep; kind: StepKind; category?: MenuCategory }[] = [
     { step: 1, kind: 'event' },
     { step: 2, kind: 'date' },
@@ -300,8 +326,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     { step: 8, kind: 'menu', category: 'main' },
     { step: 9, kind: 'menu', category: 'dessert' },
     { step: 10, kind: 'service' },
-    { step: 11, kind: 'time' },
-    { step: 12, kind: 'decor' },
+    { step: 11, kind: 'decor' },
+    { step: 12, kind: 'time' },
     { step: 13, kind: 'review' },
   ];
   useEffect(() => {
@@ -361,9 +387,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         const s = JSON.parse(bootSnapshot);
         if (s.selectedEventType) setSelectedEventType(s.selectedEventType);
         if (s.selectedDate) setSelectedDate(s.selectedDate);
-        setEventStart(s.eventStart || '');
-        setEventEnd(s.eventEnd || '');
-        setFoodTime(s.foodTime || '');
+        // A string (even '') is the customer's own value; only a missing field
+        // falls back to the defaults.
+        setEventStart(typeof s.eventStart === 'string' ? s.eventStart : DEFAULT_EVENT_START);
+        setEventEnd(typeof s.eventEnd === 'string' ? s.eventEnd : DEFAULT_EVENT_END);
+        setFoodTime(typeof s.foodTime === 'string' ? s.foodTime : DEFAULT_FOOD_TIME);
         if (typeof s.guestCount === 'number') setGuestCount(s.guestCount);
         if (typeof s.womenCount === 'number') setWomenCount(s.womenCount);
         if (typeof s.menCount === 'number') setMenCount(s.menCount);
@@ -446,6 +474,21 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [translatedMenuItems, activeMenuCategory, selectedSubCategory, starterTemp]);
+
+  // "Populair": the admin's picks for this course (same starter-temperature
+  // gate), in menu order. Shown as an extra group above the regular list while
+  // no sub-category filter is active; the dishes stay in their normal group too.
+  const popularItems = useMemo(() => {
+    if (!activeMenuCategory || selectedSubCategory || !prices.popularDishIds?.length) return [];
+    const popular = new Set(prices.popularDishIds);
+    return translatedMenuItems.filter((item) => {
+      if (item.category !== activeMenuCategory || !popular.has(item.id)) return false;
+      if (activeMenuCategory === 'starter' && starterTemp) {
+        return STARTER_TEMP_SUBS[starterTemp].includes(item.subCategory as MenuSubCategory);
+      }
+      return true;
+    });
+  }, [translatedMenuItems, activeMenuCategory, selectedSubCategory, starterTemp, prices.popularDishIds]);
 
   // Hapjes (appetizers) are capped at 2 selections — 2 basic hapjes are included.
   const APPETIZER_MAX = 2;
@@ -997,6 +1040,34 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   </div>
                 </div>
               </div>
+            )}
+
+            {/* Populair: admin-picked dishes for this course, above the regular list */}
+            {popularItems.length > 0 && (
+              <section aria-labelledby="menu-popular-heading" className="mb-10 sm:mb-14">
+                <DishGroupHeading id="menu-popular-heading" star>
+                  {t('menuBuilder.popularGroup')}
+                </DishGroupHeading>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
+                  {popularItems.map((item, index) => (
+                    <motion.div
+                      key={`popular-${item.id}`}
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE_OUT, delay: Math.min(index, 6) * 0.04 } }}
+                    >
+                      <MenuCard
+                        item={item}
+                        isSelected={selectedIds.has(item.id)}
+                        onSelect={handleSelectItem}
+                        disabled={item.category === 'appetizer' && appetizerCount >= APPETIZER_MAX}
+                      />
+                    </motion.div>
+                  ))}
+                </div>
+              </section>
+            )}
+            {popularItems.length > 0 && (
+              <DishGroupHeading id="menu-all-heading">{t('menuBuilder.allDishesGroup')}</DishGroupHeading>
             )}
 
             {/* Menu Items Grid */}

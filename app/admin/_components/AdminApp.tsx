@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DECORATION_IDS, type DecorationId } from '@/lib/decoration';
-import type { PriceConfig } from '@/lib/price-config';
+import { MAX_POPULAR_DISHES, type PriceConfig } from '@/lib/price-config';
 import type { PriceErrors } from '@/lib/price-validate';
 import type { CurrentPrices, HistoryEntry } from '@/lib/priceStore';
 import { formatDateTime, formatEuro, formatEuroInput, parseDutchNumber, roundCents } from '@/lib/admin-format';
@@ -227,6 +227,10 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
     </div>
   );
 
+  const popularSet = new Set(form.popular);
+  const togglePopular = (id: string) =>
+    edit((f) => ({ ...f, popular: f.popular.includes(id) ? f.popular.filter((x) => x !== id) : [...f.popular, id] }));
+
   const filter = dishFilter.trim().toLowerCase();
   const tableExtraIds = Object.keys(saved.config.tableExtras);
   const teaShowIds = Object.keys(saved.config.teaShows);
@@ -368,6 +372,12 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
             title="Gerechten"
             intro="Toeslag per persoon bovenop de basisprijs. € 0,00 betekent: inbegrepen in de basisprijs."
           >
+            <div data-path="popularDishIds" className="mb-5 rounded-lg border border-[#C19A5B]/25 bg-[#FBF3E4]/60 px-4 py-3 text-[0.95rem] leading-snug text-[#241E19]/75">
+              <span className="mr-1 text-[#C19A5B]" aria-hidden="true">★</span>
+              Zet met de ster een gerecht op <strong className="font-medium text-[#241E19]">Populair</strong>: het staat dan bovenaan in
+              de menukiezer. {form.popular.length}/{MAX_POPULAR_DISHES} gekozen.
+              <FieldError message={errors.popularDishIds} />
+            </div>
             <label className="mb-5 block">
               <span className="sr-only">Zoek een gerecht</span>
               <input
@@ -393,8 +403,27 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
                     <ul className="grid gap-x-6 md:grid-cols-2">
                       {dishes.map((d) => {
                         const path = `dishSurcharges.${d.id}`;
+                        const isPopular = popularSet.has(d.id);
+                        const popularChanged = changed.has(`popularDishIds.${d.id}`);
+                        const popularFull = !isPopular && form.popular.length >= MAX_POPULAR_DISHES;
                         return (
                           <li key={d.id} className="flex items-start gap-3 border-b border-[#241E19]/[0.07] py-2.5">
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={isPopular}
+                              aria-label={`Populair: ${d.name}`}
+                              title={popularFull ? `Maximaal ${MAX_POPULAR_DISHES} populaire gerechten` : isPopular ? 'Populair: aan' : 'Populair: uit'}
+                              disabled={popularFull}
+                              onClick={() => togglePopular(d.id)}
+                              className={cx(
+                                'mt-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xl leading-none transition disabled:cursor-not-allowed disabled:opacity-30',
+                                isPopular ? 'text-[#C19A5B] hover:bg-[#C19A5B]/10' : 'text-[#241E19]/25 hover:bg-[#241E19]/5 hover:text-[#C19A5B]/70',
+                                popularChanged && 'bg-[#FBF3E4] ring-1 ring-[#C19A5B]/50',
+                              )}
+                            >
+                              <span aria-hidden="true">{isPopular ? '★' : '☆'}</span>
+                            </button>
                             <Image
                               src={d.image}
                               alt=""

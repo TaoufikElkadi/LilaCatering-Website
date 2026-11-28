@@ -6,6 +6,9 @@
 import { menuItems } from '@/data/menuData';
 import { DECORATION_PRICING, type DecorationId, type DecorationPrice } from '@/lib/decoration';
 
+/** Upper bound for PriceConfig.popularDishIds. */
+export const MAX_POPULAR_DISHES = 12;
+
 export interface GuestTier {
   /** Tier applies from this guest count (inclusive) up to the next tier. */
   minGuests: number;
@@ -34,6 +37,8 @@ export interface PriceConfig {
 
   // Dishes: per-person surcharge on top of the base price, keyed by menuData id.
   dishSurcharges: Record<string, number>;
+  /** Dishes shown in the builder's "Populair" group (menuData ids, max MAX_POPULAR_DISHES). */
+  popularDishIds: string[];
 
   // Service & extras
   coffeeLuxePerGuest: number;
@@ -86,6 +91,8 @@ export const DEFAULT_PRICES: PriceConfig = {
     { minGuests: 510, multiplier: 0.95 },
   ],
   dishSurcharges: Object.fromEntries(menuItems.map((i) => [i.id, i.surcharge])),
+  // Empty: the builder's "Populair" group stays hidden until the admin picks dishes.
+  popularDishIds: [],
   coffeeLuxePerGuest: 4.5,
   cookiesLuxePerGuest: 3,
   tableExtras: {

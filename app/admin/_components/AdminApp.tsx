@@ -86,6 +86,7 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [dishFilter, setDishFilter] = useState('');
+  const [openNames, setOpenNames] = useState<Set<string>>(() => new Set());
 
   const { config: draft, errors: clientErrors } = useMemo(() => fromForm(form, saved.config, fields), [form, saved.config, fields]);
   const errors = useMemo(() => ({ ...serverErrors, ...clientErrors }), [serverErrors, clientErrors]);
@@ -231,6 +232,40 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
   const togglePopular = (id: string) =>
     edit((f) => ({ ...f, popular: f.popular.includes(id) ? f.popular.filter((x) => x !== id) : [...f.popular, id] }));
 
+  const toggleNames = (id: string) =>
+    setOpenNames((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const setName = (key: 'names' | 'drafts', id: string, value: string) => edit((f) => ({ ...f, [key]: { ...f[key], [id]: value } }));
+  const nameInput = (key: 'names' | 'drafts', d: DishInfo, label: string, hint: string) => {
+    const path = `${key === 'names' ? 'dishNames' : 'dishNameDrafts'}.${d.id}`;
+    const error = errors[path];
+    return (
+      <label data-path={path} className="block">
+        <span className="text-sm text-[#241E19]/75">{label}</span>
+        <input
+          id={`f-${path}`}
+          type="text"
+          maxLength={80}
+          value={form[key][d.id] ?? ''}
+          placeholder={key === 'names' ? d.name : 'Nog geen alternatief'}
+          onChange={(e) => setName(key, d.id, e.target.value)}
+          aria-invalid={!!error}
+          className={cx(
+            'mt-1 w-full rounded-lg border bg-white px-3 py-2 text-[0.97rem] outline-none focus:border-[#C19A5B] focus:ring-2 focus:ring-[#C19A5B]/25',
+            error ? 'border-[#B33A3A]' : 'border-[#241E19]/15',
+            changed.has(path) && !error && 'bg-[#FBF3E4]',
+          )}
+        />
+        <span className="mt-0.5 block text-xs leading-snug text-[#241E19]/50">{hint}</span>
+        <FieldError message={error} />
+      </label>
+    );
+  };
+
   const filter = dishFilter.trim().toLowerCase();
   const tableExtraIds = Object.keys(saved.config.tableExtras);
   const teaShowIds = Object.keys(saved.config.teaShows);
@@ -370,7 +405,7 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
           <Section
             id="gerechten"
             title="Gerechten"
-            intro="Toeslag per persoon bovenop de basisprijs. € 0,00 betekent: inbegrepen in de basisprijs."
+            intro="Toeslag per persoon bovenop de basisprijs. € 0,00 betekent: inbegrepen in de basisprijs. Via 'Naam wijzigen' pas je de naam op de site aan of bewaar je een alternatieve naam."
           >
             <div data-path="popularDishIds" className="mb-5 rounded-lg border border-[#C19A5B]/25 bg-[#FBF3E4]/60 px-4 py-3 text-[0.95rem] leading-snug text-[#241E19]/75">
               <span className="mr-1 text-[#C19A5B]" aria-hidden="true">★</span>
@@ -391,7 +426,8 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
             <div className="space-y-8">
               {COURSES.map((course) => {
                 const dishes = labels.dishes.filter(
-                  (d) => d.category === course.id && d.id in saved.config.dishSurcharges && (!filter || d.name.toLowerCase().includes(filter)),
+                  (d) => d.category === course.id && d.id in saved.config.dishSurcharges && (!filter ||
+                      [d.name, form.names[d.id], form.drafts[d.id]].some((n) => n?.toLowerCase().includes(filter))),
                 );
                 if (!dishes.length) return null;
                 return (
@@ -406,8 +442,13 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
                         const isPopular = popularSet.has(d.id);
                         const popularChanged = changed.has(`popularDishIds.${d.id}`);
                         const popularFull = !isPopular && form.popular.length >= MAX_POPULAR_DISHES;
+                        const liveName = (form.names[d.id] ?? '').trim() || d.name;
+                        const draftName = (form.drafts[d.id] ?? '').trim();
+                        const namesChanged = changed.has(`dishNames.${d.id}`) || changed.has(`dishNameDrafts.${d.id}`);
+                        const namesOpen =
+                          openNames.has(d.id) || !!errors[`dishNames.${d.id}`] || !!errors[`dishNameDrafts.${d.id}`];
                         return (
-                          <li key={d.id} className="flex items-start gap-3 border-b border-[#241E19]/[0.07] py-2.5">
+                          <li key={d.id} className="flex flex-wrap items-start gap-3 border-b border-[#241E19]/[0.07] py-2.5">
                             <button
                               type="button"
                               role="switch"
@@ -432,8 +473,43 @@ export default function AdminApp({ user, initial, initialHistory, labels, storeC
                               sizes="48px"
                               className="mt-0.5 h-12 w-12 shrink-0 rounded-md bg-[#241E19]/5 object-cover"
                             />
-                            <span className="min-w-0 flex-1 pt-0.5 text-[0.97rem] leading-snug">{d.name}</span>
+                            <div className="min-w-0 flex-1 pt-0.5">
+                              <span className="block text-[0.97rem] leading-snug">{liveName}</span>
+                              {liveName !== d.name && <span className="block text-xs text-[#241E19]/50">Standaard: {d.name}</span>}
+                              {draftName && !namesOpen && (
+                                <span className="block text-xs italic text-[#8A6A33]">Alternatief: {draftName}</span>
+                              )}
+                              <button
+                                type="button"
+                                aria-expanded={namesOpen}
+                                onClick={() => toggleNames(d.id)}
+                                className={cx(
+                                  'mt-0.5 text-xs underline underline-offset-2 transition hover:text-[#C19A5B]',
+                                  namesChanged ? 'text-[#8A6A33]' : 'text-[#241E19]/55',
+                                )}
+                              >
+                                {namesOpen ? 'Sluiten' : 'Naam wijzigen'}
+                              </button>
+                            </div>
                             {num(path, 'eur', { suffix: d.flatFee ? 'eenmalig' : 'p.p.', label: `Toeslag ${d.name}`, className: 'w-36 shrink-0' })}
+                            {namesOpen && (
+                              <div className="basis-full space-y-3 rounded-lg bg-[#241E19]/[0.03] p-3 sm:ml-[6.75rem]">
+                                {nameInput('names', d, 'Naam op de site', 'Leeg laten = standaardnaam. Geldt voor alle talen, ook in offerte en contract.')}
+                                {nameInput('drafts', d, 'Alternatieve naam', 'Alleen zichtbaar in dit beheer, niet op de site.')}
+                                <div className="flex flex-wrap gap-2">
+                                  {draftName && draftName !== (form.names[d.id] ?? '').trim() && (
+                                    <Button variant="secondary" onClick={() => setName('names', d.id, draftName)}>
+                                      Alternatief op de site zetten
+                                    </Button>
+                                  )}
+                                  {(form.names[d.id] ?? '').trim() && (
+                                    <Button variant="secondary" onClick={() => setName('names', d.id, '')}>
+                                      Standaardnaam terugzetten
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                           </li>
                         );
                       })}

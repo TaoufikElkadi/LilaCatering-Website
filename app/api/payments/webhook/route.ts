@@ -3,7 +3,7 @@ import { createMollieClient, PaymentStatus } from '@mollie/api-client';
 import { createBookingObject, isCalendarConfigured } from '@/lib/appleCalendar';
 import { sendMail, OFFICE_EMAIL } from '@/lib/mailer';
 import { buildAllDayEventICS } from '@/lib/ics';
-import { formatEuro, getDecorationCost } from '@/lib/pricing';
+import { formatEuro, getDecorationCost, withLivePrice } from '@/lib/pricing';
 import { startTransaction, isSignhostConfigured } from '@/lib/signhost';
 import { escapeHtml, rateLimit } from '@/lib/security';
 import { splitMenuLines } from '@/lib/quote';
@@ -15,7 +15,7 @@ import { getTranslation } from '@/utils/translations';
 const MENU_BY_ID = new Map(menuItems.map((i) => [i.id, i]));
 
 /** Separate women/men menu from the compact metadata ("60/40" + id lists); null when absent/malformed. */
-function splitFromMetadata(m: Record<string, unknown>, guestCount: number) {
+function splitFromMetadata(m: Record<string, unknown>, guestCount: number, prices: Awaited<ReturnType<typeof getPrices>>) {
   const match = /^(\d{1,4})\/(\d{1,4})$/.exec(String(m.split ?? ''));
   if (!match) return null;
   const women = Number(match[1]);
@@ -24,7 +24,8 @@ function splitFromMetadata(m: Record<string, unknown>, guestCount: number) {
     String(v ?? '')
       .split(',')
       .map((id) => MENU_BY_ID.get(id.trim()))
-      .filter((i): i is NonNullable<typeof i> => !!i);
+      .filter((i): i is NonNullable<typeof i> => !!i)
+      .map((i) => withLivePrice(i, prices));
   const lines = splitMenuLines({ women, men, womenItems: items(m.mw), menItems: items(m.mm) }, guestCount);
   const deco = (v: unknown): DecorationId | null =>
     (DECORATION_IDS as readonly string[]).includes(String(v ?? '')) ? (String(v) as DecorationId) : null;
@@ -101,7 +102,7 @@ export async function POST(request: NextRequest) {
     const summary = String(m.summary ?? '');
     const signhostTransactionId = String(m.signhostTransactionId ?? '');
     if (!eventDate) return NextResponse.json({ ok: true });
-    const split = splitFromMetadata(m, guestCount);
+    const split = splitFromMetadata(m, guestCount, await getPrices());
     let splitDecoration = '';
     if (split) {
       try {

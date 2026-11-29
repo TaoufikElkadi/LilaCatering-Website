@@ -39,6 +39,13 @@ export interface PriceConfig {
   dishSurcharges: Record<string, number>;
   /** Dishes shown in the builder's "Populair" group (menuData ids, max MAX_POPULAR_DISHES). */
   popularDishIds: string[];
+  /**
+   * Live display names set on /admin, keyed by menuData id. One name for every
+   * language (it replaces the translated name). Absent = the normal name.
+   */
+  dishNames: Record<string, string>;
+  /** Alternative names kept on /admin only (ideas, not live). Never sent to the browser. */
+  dishNameDrafts: Record<string, string>;
 
   // Service & extras
   coffeeLuxePerGuest: number;
@@ -93,6 +100,21 @@ export const DEFAULT_PRICES: PriceConfig = {
   dishSurcharges: Object.fromEntries(menuItems.map((i) => [i.id, i.surcharge])),
   // Empty: the builder's "Populair" group stays hidden until the admin picks dishes.
   popularDishIds: [],
+  dishNames: {},
+  // Proposed dessert names (2026-11-29), not live yet: shown on /admin only.
+  dishNameDrafts: {
+    'dessert-1': 'Classic Glacé',
+    'dessert-2': 'Signature Glacé',
+    'dessert-6': 'Signature Tasting',
+    'dessert-3': 'Prestige Coupe',
+    'dessert-4': 'Prestige Patisserie',
+    'dessert-10': 'Prestige Duo',
+    'dessert-5': 'Grand Baba',
+    'dessert-8': "Grand M'hencha",
+    'dessert-7': 'Grand Dessert Platter',
+    'dessert-11': 'Royal Beldi Trio',
+    'dessert-9': 'Royal Chocolate Sphère',
+  },
   coffeeLuxePerGuest: 4.5,
   cookiesLuxePerGuest: 3,
   tableExtras: {
@@ -118,14 +140,15 @@ export const DEFAULT_PRICES: PriceConfig = {
 
 /**
  * The subset of prices that may be shown in the browser (menu cards, extras,
- * decoration labels, transport rate). Excludes the guest multiplier tiers and
- * discount codes.
+ * decoration labels, transport rate). Excludes the guest multiplier tiers,
+ * discount codes and the admin-only alternative dish names.
  */
-export type PublicPrices = Omit<PriceConfig, 'guestTiers' | 'discountCodes'>;
+export type PublicPrices = Omit<PriceConfig, 'guestTiers' | 'discountCodes' | 'dishNameDrafts'>;
 
 export function toPublicPrices(c: PriceConfig): PublicPrices {
   const rest: Partial<PriceConfig> = { ...c };
   delete rest.guestTiers;
   delete rest.discountCodes;
+  delete rest.dishNameDrafts;
   return rest as PublicPrices;
 }

@@ -357,7 +357,7 @@ export function venueFromPlace(label: string, place: { lat: number; lon: number;
 /** Contract menu grouped by course, built from server-side dish data. */
 export function contractMenu(items: MenuItem[]) {
   // The contract is Dutch: use the Dutch dish names (menuData holds English).
-  const nlName = (i: MenuItem) => getTranslatedMenuItem('nl', i.id)?.name || i.name;
+  const nlName = (i: MenuItem) => i.customName || getTranslatedMenuItem('nl', i.id)?.name || i.name;
   const by = (c: MenuCategory) => items.filter((i) => i.category === c).map(nlName);
   return { hapjes: by('appetizer'), voorgerecht: by('starter'), hoofdgerecht: by('main'), nagerecht: by('dessert') };
 }
@@ -384,7 +384,7 @@ export function contractMenuSplit(
  * Dutch, built from server-side data (calendar / office summaries).
  */
 export function splitMenuLines(split: MenuSplit, guests: number): string[] {
-  const nlName = (i: MenuItem) => getTranslatedMenuItem('nl', i.id)?.name || i.name;
+  const nlName = (i: MenuItem) => i.customName || getTranslatedMenuItem('nl', i.id)?.name || i.name;
   const courses: [MenuCategory, string][] = [
     ['appetizer', 'Hapjes'],
     ['starter', 'Voorgerecht'],

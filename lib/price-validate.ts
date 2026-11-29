@@ -24,6 +24,22 @@ const DISH_IDS = new Set(menuItems.map((i) => i.id));
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
 
+/** Max length of a dish name set on /admin. */
+export const MAX_DISH_NAME = 60;
+
+/** Name maps (dishNames / dishNameDrafts): keep existing dish ids, trim, drop empty names. */
+function nameMap(v: unknown, fallback: Record<string, string>): Record<string, string> {
+  if (v === undefined || v === null) return { ...fallback };
+  if (!isObj(v)) return v as Record<string, string>; // wrong type: validation reports it
+  const out: Record<string, string> = {};
+  for (const [id, name] of Object.entries(v)) {
+    if (!DISH_IDS.has(id)) continue;
+    if (typeof name !== 'string') out[id] = name as string;
+    else if (name.trim()) out[id] = name.trim().replace(/\s+/g, ' ');
+  }
+  return out;
+}
+
 /** Merge `over` onto `base` for the keys `base` has; unknown keys are dropped. */
 function mergeKeys<T extends Obj>(base: T, over: unknown): T {
   if (!isObj(over)) return { ...base };
@@ -52,6 +68,8 @@ export function mergeOverDefaults(raw: unknown): PriceConfig {
       : r.popularDishIds === undefined
         ? [...d.popularDishIds]
         : (r.popularDishIds as string[]),
+    dishNames: nameMap(r.dishNames, d.dishNames),
+    dishNameDrafts: nameMap(r.dishNameDrafts, d.dishNameDrafts),
     tableExtras: mergeKeys(d.tableExtras, r.tableExtras),
     teaShows: mergeKeys(d.teaShows, r.teaShows),
     decorationPerTable: mergeKeys(d.decorationPerTable, r.decorationPerTable),
@@ -126,6 +144,21 @@ export function validatePrices(c: PriceConfig): PriceErrors {
   else if (c.popularDishIds.length > MAX_POPULAR_DISHES) e.popularDishIds = `Maximaal ${MAX_POPULAR_DISHES} populaire gerechten.`;
   else if (c.popularDishIds.some((id) => typeof id !== 'string' || !DISH_IDS.has(id))) e.popularDishIds = 'Een populair gerecht bestaat niet (meer).';
   else if (new Set(c.popularDishIds).size !== c.popularDishIds.length) e.popularDishIds = 'Een gerecht staat dubbel in de populaire lijst.';
+
+  for (const key of ['dishNames', 'dishNameDrafts'] as const) {
+    const map = c[key];
+    if (!isObj(map)) {
+      e[key] = 'Ongeldige lijst met gerechtnamen.';
+      continue;
+    }
+    for (const [id, name] of Object.entries(map)) {
+      const p = `${key}.${id}`;
+      if (typeof name !== 'string') e[p] = 'Ongeldige naam.';
+      else if (name.length > MAX_DISH_NAME) e[p] = `Maximaal ${MAX_DISH_NAME} tekens.`;
+      // Quotes, the contract and the calendar join dish names with ", ".
+      else if (/[,<>]/.test(name)) e[p] = 'Een naam mag geen komma of < > bevatten.';
+    }
+  }
 
   amount(e, 'coffeeLuxePerGuest', c.coffeeLuxePerGuest, MAX_PER_PERSON);
   amount(e, 'cookiesLuxePerGuest', c.cookiesLuxePerGuest, MAX_PER_PERSON);

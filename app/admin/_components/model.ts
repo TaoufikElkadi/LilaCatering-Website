@@ -52,6 +52,10 @@ export interface FormState {
   deco: Record<DecorationId, { mode: DecoMode; price: string }>;
   /** Dish ids in the builder's "Populair" group, in the order they were turned on. */
   popular: string[];
+  /** Live dish names (empty/absent = the standard name). */
+  names: Record<string, string>;
+  /** Alternative dish names, kept on /admin only. */
+  drafts: Record<string, string>;
 }
 
 let keySeq = 0;
@@ -117,6 +121,8 @@ export function toForm(config: PriceConfig, fields: ScalarField[]): FormState {
     codes: config.discountCodes.map((d) => ({ key: newKey(), code: d.code, percent: formatNumber(d.percent, 2), active: d.active })),
     deco,
     popular: [...config.popularDishIds],
+    names: { ...config.dishNames },
+    drafts: { ...config.dishNameDrafts },
   };
 }
 
@@ -165,6 +171,14 @@ export function fromForm(form: FormState, base: PriceConfig, fields: ScalarField
     }
   }
   config.popularDishIds = [...form.popular];
+  const clean = (m: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(m)
+        .map(([id, n]) => [id, n.trim().replace(/\s+/g, ' ')] as const)
+        .filter(([, n]) => n),
+    );
+  config.dishNames = clean(form.names);
+  config.dishNameDrafts = clean(form.drafts);
   const validation = validatePrices(config);
   return { config, errors: { ...validation, ...errors } };
 }
@@ -203,6 +217,8 @@ function describe(config: PriceConfig, fields: ScalarField[], labels: AdminLabel
   const popular = new Set(config.popularDishIds);
   for (const d of labels.dishes) {
     out.set(`popularDishIds.${d.id}`, { label: `Populair: ${d.name}`, text: popular.has(d.id) ? 'aan' : 'uit' });
+    out.set(`dishNames.${d.id}`, { label: `Naam op de site: ${d.name}`, text: config.dishNames[d.id] ?? `${d.name} (standaard)` });
+    out.set(`dishNameDrafts.${d.id}`, { label: `Alternatieve naam: ${d.name}`, text: config.dishNameDrafts[d.id] ?? '—' });
   }
   for (const d of config.discountCodes) out.set(`discountCodes.${d.code}`, { label: `Kortingscode ${d.code}`, text: codeText(d) });
   return out;

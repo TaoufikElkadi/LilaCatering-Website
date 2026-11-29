@@ -1111,13 +1111,13 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // Compact text offerte used in booking emails / calendar invites.
   const offerteSummary = (() => {
     const eventName = selectedEventType ? t(`menuBuilder.eventType.types.${selectedEventType}.name`) : '';
-    const dishes = selectedItems.map((i) => i.name).join(', ');
+    const dishes = pricedSelectedItems.map((i) => i.name).join(', ');
     // Split menu: one line per group, LAST — the summary may be truncated for
     // Mollie, and the office rebuilds the group menus from the dish ids anyway.
     const groupLines = splitOn
       ? [
-          `${t('menuBuilder.split.women')} (${womenCount}): ${[...selectedItems].sort(byCourse).map((i) => i.name).join(', ')}`,
-          `${t('menuBuilder.split.men')} (${menCount}): ${[...menItems].sort(byCourse).map((i) => i.name).join(', ')}`,
+          `${t('menuBuilder.split.women')} (${womenCount}): ${[...pricedSelectedItems].sort(byCourse).map((i) => i.name).join(', ')}`,
+          `${t('menuBuilder.split.men')} (${menCount}): ${[...pricedMenItems].sort(byCourse).map((i) => i.name).join(', ')}`,
         ]
       : [];
     return [

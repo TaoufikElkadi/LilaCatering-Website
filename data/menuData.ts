@@ -43,6 +43,8 @@ export interface MenuItem {
   ingredients?: string[];
   servingSize?: string;
   culturalInfo?: string;
+  /** Set by withLivePrice when /admin overrides the name (wins over translations). */
+  customName?: string;
 }
 
 export const menuItems: MenuItem[] = [
@@ -681,17 +683,6 @@ export const menuItems: MenuItem[] = [
     category: 'main',
     subCategory: 'chicken',
     allergens: ['gluten'],
-    dietaryTags: ['halal'],
-  },
-  {
-    id: 'main-chicken-4',
-    name: 'Djaj Gold',
-    description: '',
-    surcharge: 4.5,
-    included: false,
-    image: '/images/placeholder.jpg',
-    category: 'main',
-    subCategory: 'chicken',
     dietaryTags: ['halal'],
   },
 

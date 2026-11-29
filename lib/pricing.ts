@@ -33,14 +33,24 @@ export function dishSurcharge(item: MenuItem, prices: Pick<PublicPrices, 'dishSu
   return typeof s === 'number' && Number.isFinite(s) ? s : item.surcharge;
 }
 
+/** Name set on /admin for a dish (one for every language), or undefined. */
+export function customDishName(id: string, prices: Partial<Pick<PublicPrices, 'dishNames'>>): string | undefined {
+  const n = prices.dishNames?.[id];
+  return typeof n === 'string' && n.trim() ? n : undefined;
+}
+
 /**
- * A menuData item with its live surcharge applied. A dish priced at 0 reads as
- * "included"; a dish with a price shows it.
+ * A menuData item with its live surcharge (and /admin name, if set) applied.
+ * A dish priced at 0 reads as "included"; a dish with a price shows it.
  */
-export function withLivePrice<T extends MenuItem>(item: T, prices: Pick<PublicPrices, 'dishSurcharges'>): T {
+export function withLivePrice<T extends MenuItem>(
+  item: T,
+  prices: Pick<PublicPrices, 'dishSurcharges'> & Partial<Pick<PublicPrices, 'dishNames'>>
+): T {
   const surcharge = dishSurcharge(item, prices);
-  if (surcharge === item.surcharge) return item;
-  return { ...item, surcharge, included: surcharge === 0 };
+  const name = customDishName(item.id, prices);
+  if (surcharge === item.surcharge && (!name || name === item.name)) return item;
+  return { ...item, surcharge, included: surcharge === 0, ...(name ? { name, customName: name } : {}) };
 }
 
 /**

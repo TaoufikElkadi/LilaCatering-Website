@@ -42,7 +42,7 @@ function ServiceSelector({
   const { t } = useLanguage();
   const prices = usePrices();
 
-  const includedKeys = ['included1', 'included2', 'included3', 'included4', 'included5'];
+  const includedKeys = ['included6', 'included1', 'included2', 'included3', 'included4', 'included5'];
 
   const upgrades = [
     {

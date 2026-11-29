@@ -44,6 +44,12 @@ type FlowStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 // Separate women/men menu: which group's dishes a course step is editing.
 type MenuGroup = 'women' | 'men';
 
+/** Keep only the last-picked main course (older saved selections could hold two). */
+const oneMain = (items: MenuItem[]): MenuItem[] => {
+  const last = [...items].reverse().find((i) => i.category === 'main');
+  return items.filter((i) => i.category !== 'main' || i === last);
+};
+
 const COURSE_ORDER: MenuCategory[] = ['appetizer', 'starter', 'main', 'dessert'];
 const byCourse = (a: MenuItem, b: MenuItem) => COURSE_ORDER.indexOf(a.category) - COURSE_ORDER.indexOf(b.category);
 type StepKind = 'event' | 'date' | 'time' | 'location' | 'guests' | 'starterTemp' | 'menu' | 'service' | 'decor' | 'review';
@@ -417,9 +423,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         if (typeof s.guestCount === 'number') setGuestCount(s.guestCount);
         if (typeof s.womenCount === 'number') setWomenCount(s.womenCount);
         if (typeof s.menCount === 'number') setMenCount(s.menCount);
-        if (Array.isArray(s.selectedItems)) setSelectedItems(s.selectedItems);
+        if (Array.isArray(s.selectedItems)) setSelectedItems(oneMain(s.selectedItems));
         setSplitMenu(s.splitMenu === true);
-        if (Array.isArray(s.menItems)) setMenItems(s.menItems);
+        if (Array.isArray(s.menItems)) setMenItems(oneMain(s.menItems));
         setStarterTempMen(s.starterTempMen ?? null);
         setDecorationMen(s.decorationMen ?? null);
         setCoffeeLuxe(!!s.coffeeLuxe);
@@ -579,6 +585,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         const appetizerCount = prev.filter((i) => i.category === 'appetizer').length;
         if (appetizerCount >= APPETIZER_MAX) return prev; // cap reached — ignore
       }
+      // One main course per menu: a new pick replaces the previous one.
+      if (item.category === 'main') return [...prev.filter((i) => i.category !== 'main'), item];
       return [...prev, item];
     });
 
@@ -586,7 +594,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     if (isRemoval) return;
     if (currentDef.kind !== 'menu' || !activeMenuCategory) return;
     if (item.category !== activeMenuCategory) return;
-    const currentCount = selectedItems.filter((i) => i.category === activeMenuCategory).length;
+    // A replaced main counts as 0 + 1 (the previous one is swapped out).
+    const currentCount =
+      item.category === 'main' ? 0 : selectedItems.filter((i) => i.category === activeMenuCategory).length;
     if (item.category === 'appetizer' && currentCount >= APPETIZER_MAX) return; // add was ignored
     const newCount = currentCount + 1;
     if (newCount >= COURSE_THRESHOLDS[activeMenuCategory]) {

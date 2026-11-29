@@ -157,6 +157,10 @@ const isDecoration = (v: unknown): v is DecorationId | null =>
  * rejected, not ignored: a dish must exist in menuData AND be priced in
  * `prices.dishSurcharges`; extras / tea shows must be keys of the config.
  */
+/** One main course per menu (the builder replaces the previous pick). */
+const tooManyMains = (ids: string[]) =>
+  [...new Set(ids)].filter((id) => MENU_BY_ID.get(id)?.category === 'main').length > 1;
+
 export function parseSelection(raw: unknown, prices: PublicPrices): Parsed {
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'selection_missing' };
   const r = raw as Record<string, unknown>;
@@ -172,6 +176,7 @@ export function parseSelection(raw: unknown, prices: PublicPrices): Parsed {
   // With a split, `dishIds` is optional (the union is derived below).
   const ids = isSplit && r.dishIds == null ? [] : r.dishIds;
   if (!validIds(ids)) return { ok: false, error: 'dishes_invalid' };
+  if (!isSplit && tooManyMains(ids)) return { ok: false, error: 'dishes_invalid' };
   const guests = typeof r.guestCount === 'number' ? r.guestCount : NaN;
   if (!Number.isFinite(guests) || guests < prices.minGuests || guests > MAX_GUESTS) {
     return { ok: false, error: 'guests_invalid' };
@@ -188,6 +193,7 @@ export function parseSelection(raw: unknown, prices: PublicPrices): Parsed {
     const w = r.dishIdsWomen;
     const m = r.dishIdsMen;
     if (!validIds(w) || !validIds(m)) return { ok: false, error: 'dishes_invalid' };
+    if (tooManyMains(w) || tooManyMains(m)) return { ok: false, error: 'dishes_invalid' };
     // A group without guests can't have dishes of its own.
     if ((women === 0 && w.length > 0) || (men === 0 && m.length > 0)) {
       return { ok: false, error: 'split_invalid' };

@@ -2,151 +2,57 @@
 
 import Image from 'next/image';
 import { motion } from 'framer-motion';
+import { ChevronRight } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 
 /*
- * "Iftar op locatie" — rebuilt from the approved mockup (1672 wide).
- *
- * Nothing in this band ends on a line. The tea-set arch photo carries its own
- * plaster wall past the section's top and bottom (the extra wall is extended
- * from the photo's edges and dissolves via a baked alpha ramp), and the carved
- * zellige corner rises out of the section above. The section background starts
- * in the Services beige and settles into the canvas, and ends on the canvas
- * colour Testimonials starts with.
- *
- * At xl every measurement is a share of the section width (cqw), taken off the
- * mockup, so the composition scales as one piece. Below xl it stacks.
+ * "Iftar op locatie". Same typography and style as the "Ons verhaal" section
+ * under the hero (serif title and body, outlined gold button). The carved
+ * zellige hangs on the right; the background ends on the colour Testimonials
+ * starts with.
  */
-const CANVAS = '#F3EDE2';
-const ABOVE = '#EBE6DC'; // Services background
-const INK = '#19231E';
-const BODY = '#3A3F3C';
-const GOLD = '#B78C4A';
-const RULE = '#D3BA9B';
-const BTN = '#333A20';
-const BTN_HOVER = '#272D18';
-const BTN_TEXT = '#F6F3EE';
-
-// 1526 x 1624; the photo itself spans y 18.5%–88.9% and x 0–81.7%.
-const ARCH = '/images/iftar/iftar-tea-arch.webp';
 const ZELLIGE = '/images/iftar/iftar-pattern-corner.4a9938e6.png';
-
-const EASE = [0.16, 1, 0.3, 1] as const;
-
-function reveal(delay: number, y = 14) {
-  return {
-    initial: { opacity: 0, y },
-    whileInView: { opacity: 1, y: 0 },
-    viewport: { once: true },
-    transition: { duration: 0.8, delay, ease: EASE },
-  };
-}
+const EASE = [0.22, 1, 0.36, 1] as const;
 
 export default function IftarSection() {
   const { t } = useLanguage();
 
   return (
-    <section
-      id="iftar"
-      className="relative"
-      style={{
-        color: INK,
-        containerType: 'inline-size',
-        background: `linear-gradient(to bottom, ${ABOVE} 0%, ${CANVAS} 9%, ${CANVAS} 100%)`,
-      }}
-    >
-      {/* Section clips sideways only, so the art can run into its neighbours. */}
-      <div className="relative overflow-x-clip xl:min-h-[35cqw]">
-        {/* ── Tea-set arch ───────────────────────────────────────────── */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.2, ease: EASE }}
-          className="pointer-events-none relative -mt-[12vw] w-[min(100%,620px)] aspect-[1526/1624] sm:-mt-20 xl:absolute xl:left-0 xl:-top-[8.7cqw] xl:mt-0 xl:w-[44.1cqw]"
-        >
-          <Image
-            src={ARCH}
-            alt={t('iftar.imageAlt')}
-            fill
-            sizes="(max-width: 1279px) 620px, 45vw"
-            quality={85}
-            className="object-contain"
-          />
-        </motion.div>
-
-        {/* ── Carved zellige, rising out of the section above ────────── */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute right-0 top-[28vw] w-[46vw] aspect-[1024/1536] opacity-60 sm:top-[18vw] sm:w-[34vw] xl:-top-[5cqw] xl:w-[33cqw] xl:opacity-100"
-          style={{
-            maskImage: 'linear-gradient(to bottom, transparent 0%, #000 16%)',
-            WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 16%)',
-          }}
-        >
-          {/* the asset sweeps out of a bottom corner; flipped, it hangs from the top */}
-          <Image
-            src={ZELLIGE}
-            alt=""
-            fill
-            sizes="(max-width: 1279px) 46vw, 26vw"
-            quality={75}
-            className="object-cover -scale-y-100"
-          />
-        </div>
-
-        {/* ── Copy ───────────────────────────────────────────────────── */}
-        <div className="relative z-10 px-6 pb-20 pt-2 sm:px-10 sm:pb-24 xl:absolute xl:left-[40.1%] xl:top-[4cqw] xl:w-[46cqw] xl:p-0">
-          <motion.div {...reveal(0, 8)} className="flex items-center gap-4 xl:gap-[1.8cqw]" style={{ color: GOLD }}>
-            <span className="whitespace-nowrap text-[11px] uppercase leading-none tracking-[0.3em] xl:text-[0.9cqw]">
-              {t('iftar.kicker')}
-            </span>
-            <span className="h-px w-[60px] shrink-0 xl:w-[9.4cqw]" style={{ backgroundColor: RULE }} />
-          </motion.div>
-
-          <motion.h2
-            {...reveal(0.05, 16)}
-            className="mt-4 font-display text-[clamp(2.4rem,11cqw,3.6rem)] font-normal leading-[1.05] tracking-[-0.02em] sm:text-[3.6rem] xl:mt-[1.6cqw] xl:text-[4.25cqw]"
-          >
-            {t('iftar.title')}
-          </motion.h2>
-
-          <motion.p
-            {...reveal(0.15)}
-            className="mt-4 max-w-[34rem] text-[15px] font-light leading-[1.62] sm:mt-5 sm:text-[17px] xl:mt-[1.7cqw] xl:max-w-[32cqw] xl:text-[1.2cqw] xl:leading-[1.6] xl:tracking-[0.01em]"
-            style={{ color: BODY }}
-          >
-            {t('iftar.body')}
-          </motion.p>
-
-          <motion.div {...reveal(0.25)} className="mt-7 xl:mt-[2.2cqw]">
-            <a
-              href="#menu-builder"
-              className="group inline-flex h-[52px] items-center gap-6 px-8 shadow-[0_16px_30px_-20px_rgba(30,35,15,0.8)] transition-[background-color,transform] duration-300 active:scale-[0.98] xl:h-[3.15cqw] xl:gap-[2.4cqw] xl:px-[2.3cqw]"
-              style={{ backgroundColor: BTN, color: BTN_TEXT }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = BTN_HOVER)}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = BTN)}
-            >
-              <span className="whitespace-nowrap text-[12px] font-normal uppercase leading-none tracking-[0.22em] xl:text-[0.95cqw]">
-                {t('iftar.cta')}
-              </span>
-              <svg
-                viewBox="0 0 128 128"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-                className="h-5 w-5 shrink-0 transition-transform duration-300 group-hover:translate-x-1 xl:h-[1.4cqw] xl:w-[1.4cqw]"
-              >
-                <path d="M14 64h100m-25-24 25 24-25 24" />
-              </svg>
-            </a>
-          </motion.div>
-
-        </div>
+    <section id="iftar" className="relative overflow-hidden bg-[#f3ede2] py-16 text-[#1f1f1f] sm:py-24 md:py-32">
+      {/* Carved zellige on the right (decoration only) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-10 right-0 hidden aspect-[1024/1536] w-[30vw] max-w-[460px] opacity-70 md:block"
+        style={{
+          maskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 80%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 80%, transparent 100%)',
+        }}
+      >
+        {/* the asset sweeps out of a bottom corner; flipped, it hangs from the top */}
+        <Image src={ZELLIGE} alt="" fill sizes="30vw" quality={75} className="-scale-y-100 object-cover" />
       </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 24 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, margin: '-80px' }}
+        transition={{ duration: 0.8, ease: EASE }}
+        className="relative mx-auto max-w-6xl px-6 sm:px-10"
+      >
+        <div className="max-w-2xl">
+          <h2 className="mb-7 font-serif text-4xl leading-tight sm:text-5xl lg:text-6xl">{t('iftar.title')}</h2>
+
+          <p className="font-serif text-base leading-relaxed text-[#2b2925] sm:text-lg">{t('iftar.body')}</p>
+
+          <a
+            href="#menu-builder"
+            className="group mt-9 inline-flex items-center gap-3 border border-[#C19A5B] px-8 py-4 text-xs font-medium uppercase tracking-[0.28em] text-[#7a5a2b] transition-colors duration-300 hover:bg-[#C19A5B] hover:text-white"
+          >
+            {t('iftar.cta')}
+            <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+          </a>
+        </div>
+      </motion.div>
     </section>
   );
 }

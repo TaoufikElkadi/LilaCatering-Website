@@ -416,6 +416,9 @@ html[data-intro='play'] body { overflow: hidden; }
   animation: lilaIntroTile 3.2s ease-in-out infinite;
   animation-delay: calc(0.2s + var(--d, 0s));
 }
+/* Finished star, no animation (footer). */
+.zellige-star.is-still .zellige-star-outline { opacity: 1; stroke-dashoffset: 0; fill-opacity: 1; }
+.zellige-star.is-still .zellige-star-tile { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .zellige-star .zellige-star-outline { animation: none; opacity: 1; stroke-dashoffset: 0; fill-opacity: 1; }
   .zellige-star .zellige-star-tile { animation: none; opacity: 1; }

@@ -190,7 +190,9 @@ const translations: Record<Lang, TranslationTree> = {
         'With authentic recipes, high-quality ingredients and an eye for detail, we create culinary experiences that bring people together.',
       ],
       cta: 'More about us',
-      imageAlt: 'Chef garnishing Moroccan dishes beside a tajine, under brass lanterns',
+      imageAlt: 'Yassine Boukadid, founder of Lila Catering, in chef’s whites with a ladle and skimmer',
+      founderName: 'Yassine Boukadid',
+      founderRole: 'Founder · 15+ years of experience',
     },
     craft: {
       kicker: 'Authentically Moroccan',
@@ -1119,7 +1121,9 @@ const translations: Record<Lang, TranslationTree> = {
         "Avec des recettes authentiques, des ingrédients de grande qualité et le souci du détail, nous créons des expériences culinaires qui rassemblent.",
       ],
       cta: 'En savoir plus',
-      imageAlt: 'Chef dressant des plats marocains à côté d’un tajine, sous des lanternes en laiton',
+      imageAlt: 'Yassine Boukadid, fondateur de Lila Catering, en tenue de chef avec une louche et une écumoire',
+      founderName: 'Yassine Boukadid',
+      founderRole: 'Fondateur · plus de 15 ans d’expérience',
     },
     craft: {
       kicker: 'Authentiquement marocain',
@@ -2048,7 +2052,9 @@ const translations: Record<Lang, TranslationTree> = {
         'Met authentieke recepten, hoogwaardige ingrediënten en oog voor detail creëren we culinaire ervaringen die verbinden.',
       ],
       cta: 'Meer over ons',
-      imageAlt: 'Kok die Marokkaanse gerechten afwerkt naast een tajine, onder koperen lantaarns',
+      imageAlt: 'Yassine Boukadid, oprichter van Lila Catering, in koksbuis met een pollepel en schuimspaan',
+      founderName: 'Yassine Boukadid',
+      founderRole: 'Oprichter · 15+ jaar ervaring',
     },
     craft: {
       kicker: 'Authentiek Marokkaans',

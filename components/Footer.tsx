@@ -1,32 +1,17 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { MapPin, Mail, Phone } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
+import ZelligeStar, { type ZelligeVariant } from './ZelligeStar';
 
-const GOLD = '#C19A5B';
-
-// Zellige rosette medallion (same for every column): an outer ring, a mosaic of
-// radiating filled petals with small gap diamonds, and an open circle centre.
-const ROSETTE_ANGLES = Array.from({ length: 12 }, (_, i) => i * 30);
-
-function Ornament() {
-  return (
-    <svg viewBox="0 0 48 48" className="w-10 h-10 mb-5" aria-hidden="true">
-      <circle cx="24" cy="24" r="22.3" fill="none" stroke={GOLD} strokeWidth={1.7} />
-      <circle cx="24" cy="24" r="8.6" fill="none" stroke={GOLD} strokeWidth={1.5} />
-      {ROSETTE_ANGLES.map((a) => (
-        <g key={a} fill={GOLD} transform={`rotate(${a} 24 24)`}>
-          {/* long petal reaching from the outer band toward the centre */}
-          <path d="M24 3.8 L26.9 9.6 L24 14.4 L21.1 9.6 Z" />
-          {/* small gap diamond in the outer band, offset half a step */}
-          <path d="M24 4.6 L25.9 8.2 L24 11.2 L22.1 8.2 Z" transform="rotate(15 24 24)" />
-        </g>
-      ))}
-    </svg>
-  );
-}
+// One zellige ornament per column, each a slightly different frame.
+const Ornament = ({ variant }: { variant: ZelligeVariant }) => (
+  <ZelligeStar variant={variant} still className="mb-4 h-8 w-8" />
+);
+const ORNAMENTS: ZelligeVariant[] = ['star', 'round', 'octagon', 'rosette'];
 
 export default function Footer() {
   const { t, lang } = useLanguage();
@@ -149,16 +134,16 @@ export default function Footer() {
 
       <div className="relative max-w-7xl mx-auto px-6 lg:px-12 py-16">
         {/* Wordmark */}
-        <div className="mb-12">
-          <p className="font-serif text-3xl sm:text-4xl tracking-[0.12em] text-[#1f1f1f]">LILA</p>
-          <p className="text-[11px] tracking-[0.5em] text-[#a8824a] mt-1 ml-1">CATERING</p>
+        <div className="mb-12 flex items-center gap-3">
+          <Image src="/logo-mark.png" alt="" width={460} height={828} sizes="40px" className="h-14 w-auto" />
+          <p className="font-serif text-2xl sm:text-3xl text-[#1f1f1f]">Lila Catering</p>
         </div>
 
         {/* Columns */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12">
-          {columns.map((col) => (
+          {columns.map((col, i) => (
             <div key={col.title}>
-              <Ornament />
+              <Ornament variant={ORNAMENTS[i]} />
               <h3 className="font-serif text-lg text-[#1f1f1f] mb-4">{col.title}</h3>
               <ul className="space-y-2.5 text-sm">
                 {col.links.map((l) => (
@@ -174,7 +159,7 @@ export default function Footer() {
 
           {/* Contact column */}
           <div>
-            <Ornament />
+            <Ornament variant={ORNAMENTS[3]} />
             <h3 className="font-serif text-lg text-[#1f1f1f] mb-4">{t('footer.contactTitle')}</h3>
             <ul className="space-y-3 text-sm text-[#6c655b]">
               <li className="flex items-start gap-2.5">

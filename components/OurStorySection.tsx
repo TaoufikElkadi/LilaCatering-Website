@@ -15,22 +15,28 @@ export default function OurStorySection() {
 
   return (
     <section id="about" className="scroll-mt-24 bg-[#f6f2ec] text-[#1f1f1f] py-16 sm:py-24 md:py-32">
-      <div className="mx-auto grid max-w-6xl items-center gap-10 px-6 sm:px-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-16 lg:gap-24">
-        <motion.div
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 sm:px-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-14 lg:gap-20">
+        <motion.figure
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-80px' }}
           transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
-          className="relative mx-auto aspect-[4/5] w-full max-w-[420px] overflow-hidden md:aspect-[386/609] md:max-w-none"
+          className="mx-auto w-full max-w-[520px] md:max-w-none"
         >
-          <Image
-            src="/our-story-chef.jpg"
-            alt={t('ourStorySection.imageAlt') as string}
-            fill
-            sizes="(min-width: 768px) 40vw, 90vw"
-            className="object-cover object-[50%_70%]"
-          />
-        </motion.div>
+          <div className="relative aspect-[4/5] w-full overflow-hidden md:aspect-[2/3]">
+            <Image
+              src="/our-story-yassine.jpg"
+              alt={t('ourStorySection.imageAlt') as string}
+              fill
+              sizes="(min-width: 1280px) 640px, (min-width: 768px) 50vw, 100vw"
+              className="object-cover object-[50%_20%] md:object-center"
+            />
+          </div>
+          <figcaption className="mt-4 flex flex-col gap-1 border-b sm:flex-row sm:items-baseline sm:justify-between sm:gap-4 border-[#C19A5B]/40 pb-3">
+            <span className="font-serif text-lg text-[#1f1f1f]">{t('ourStorySection.founderName')}</span>
+            <span className="text-[11px] uppercase tracking-[0.22em] text-[#7a5a2b]">{t('ourStorySection.founderRole')}</span>
+          </figcaption>
+        </motion.figure>
 
         <motion.div
           initial={{ opacity: 0, y: 24 }}

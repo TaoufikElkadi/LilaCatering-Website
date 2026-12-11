@@ -52,3 +52,56 @@ export const ZELLIGE_TILES: ReadonlyArray<readonly [number, number, string, stri
   [4, 225, '#26306a', 'M-51 51L-51 42.4L-63.7 44.1L-63.7 63.2L-44.1 63.7L-42.4 51Z'],
   [4, 315, '#26306a', 'M-51 -51L-42.4 -51L-44.1 -63.7L-63.2 -63.7L-63.7 -44.1L-51 -42.4Z'],
 ];
+
+// Round variant (footer medallions): the star's rings 0-3 inside a circle,
+// with an outer band of olive and mustard diamonds instead of the star tips.
+export const ZELLIGE_ROUND_OUTLINE = 'M0 -99.5A99.5 99.5 0 1 1 0 99.5A99.5 99.5 0 1 1 0 -99.5Z';
+export const ZELLIGE_ROUND_RING = 'M0 -83A83 83 0 1 1 0 83A83 83 0 1 1 0 -83Z';
+
+export const ZELLIGE_ROUND_TILES: ReadonlyArray<readonly [number, number, string, string]> = [
+  ...ZELLIGE_TILES.filter(([ring]) => ring < 4),
+  [4, 0, '#5f6b2c', 'M0.0 -85.5L4.6 -91.2L0.0 -97.0L-4.6 -91.2Z'],
+  [4, 22.5, '#5f6b2c', 'M32.7 -79.0L39.2 -82.5L37.1 -89.6L30.7 -86.1Z'],
+  [4, 45, '#5f6b2c', 'M60.5 -60.5L67.8 -61.3L68.6 -68.6L61.3 -67.8Z'],
+  [4, 67.5, '#5f6b2c', 'M79.0 -32.7L86.1 -30.7L89.6 -37.1L82.5 -39.2Z'],
+  [4, 90, '#5f6b2c', 'M85.5 -0.0L91.2 4.6L97.0 -0.0L91.2 -4.6Z'],
+  [4, 112.5, '#5f6b2c', 'M79.0 32.7L82.5 39.2L89.6 37.1L86.1 30.7Z'],
+  [4, 135, '#5f6b2c', 'M60.5 60.5L61.3 67.8L68.6 68.6L67.8 61.3Z'],
+  [4, 157.5, '#5f6b2c', 'M32.7 79.0L30.7 86.1L37.1 89.6L39.2 82.5Z'],
+  [4, 180, '#5f6b2c', 'M0.0 85.5L-4.6 91.2L0.0 97.0L4.6 91.2Z'],
+  [4, 202.5, '#5f6b2c', 'M-32.7 79.0L-39.2 82.5L-37.1 89.6L-30.7 86.1Z'],
+  [4, 225, '#5f6b2c', 'M-60.5 60.5L-67.8 61.3L-68.6 68.6L-61.3 67.8Z'],
+  [4, 247.5, '#5f6b2c', 'M-79.0 32.7L-86.1 30.7L-89.6 37.1L-82.5 39.2Z'],
+  [4, 270, '#5f6b2c', 'M-85.5 0.0L-91.2 -4.6L-97.0 0.0L-91.2 4.6Z'],
+  [4, 292.5, '#5f6b2c', 'M-79.0 -32.7L-82.5 -39.2L-89.6 -37.1L-86.1 -30.7Z'],
+  [4, 315, '#5f6b2c', 'M-60.5 -60.5L-61.3 -67.8L-68.6 -68.6L-67.8 -61.3Z'],
+  [4, 337.5, '#5f6b2c', 'M-32.7 -79.0L-30.7 -86.1L-37.1 -89.6L-39.2 -82.5Z'],
+  [4, 11.25, '#dfa127', 'M17.3 -86.8L20.0 -89.1L18.3 -92.2L15.6 -89.9Z'],
+  [4, 33.75, '#dfa127', 'M49.2 -73.6L52.5 -74.6L52.2 -78.2L48.9 -77.1Z'],
+  [4, 56.25, '#dfa127', 'M73.6 -49.2L77.1 -48.9L78.2 -52.2L74.6 -52.5Z'],
+  [4, 78.75, '#dfa127', 'M86.8 -17.3L89.9 -15.6L92.2 -18.3L89.1 -20.0Z'],
+  [4, 101.25, '#dfa127', 'M86.8 17.3L89.1 20.0L92.2 18.3L89.9 15.6Z'],
+  [4, 123.75, '#dfa127', 'M73.6 49.2L74.6 52.5L78.2 52.2L77.1 48.9Z'],
+  [4, 146.25, '#dfa127', 'M49.2 73.6L48.9 77.1L52.2 78.2L52.5 74.6Z'],
+  [4, 168.75, '#dfa127', 'M17.3 86.8L15.6 89.9L18.3 92.2L20.0 89.1Z'],
+  [4, 191.25, '#dfa127', 'M-17.3 86.8L-20.0 89.1L-18.3 92.2L-15.6 89.9Z'],
+  [4, 213.75, '#dfa127', 'M-49.2 73.6L-52.5 74.6L-52.2 78.2L-48.9 77.1Z'],
+  [4, 236.25, '#dfa127', 'M-73.6 49.2L-77.1 48.9L-78.2 52.2L-74.6 52.5Z'],
+  [4, 258.75, '#dfa127', 'M-86.8 17.3L-89.9 15.6L-92.2 18.3L-89.1 20.0Z'],
+  [4, 281.25, '#dfa127', 'M-86.8 -17.3L-89.1 -20.0L-92.2 -18.3L-89.9 -15.6Z'],
+  [4, 303.75, '#dfa127', 'M-73.6 -49.2L-74.6 -52.5L-78.2 -52.2L-77.1 -48.9Z'],
+  [4, 326.25, '#dfa127', 'M-49.2 -73.6L-48.9 -77.1L-52.2 -78.2L-52.5 -74.6Z'],
+  [4, 348.75, '#dfa127', 'M-17.3 -86.8L-15.6 -89.9L-18.3 -92.2L-20.0 -89.1Z'],
+];
+
+// Octagon variant: rings 0-3 plus the four navy points, inside an octagon.
+export const ZELLIGE_OCTAGON_OUTLINE = 'M38.1 -91.9L91.9 -38.1L91.9 38.1L38.1 91.9L-38.1 91.9L-91.9 38.1L-91.9 -38.1L-38.1 -91.9Z';
+export const ZELLIGE_OCTAGON_TILES: ReadonlyArray<readonly [number, number, string, string]> = ZELLIGE_TILES.filter(
+  ([ring, , fill]) => ring < 4 || fill === '#26306a',
+);
+
+// Small rosette variant: the inner rings 0-2 only, inside a circle (viewBox -73..73).
+export const ZELLIGE_ROSETTE_OUTLINE = 'M0 -70A70 70 0 1 1 0 70A70 70 0 1 1 0 -70Z';
+export const ZELLIGE_ROSETTE_TILES: ReadonlyArray<readonly [number, number, string, string]> = ZELLIGE_TILES.filter(
+  ([ring]) => ring < 3,
+);

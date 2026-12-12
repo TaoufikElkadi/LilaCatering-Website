@@ -1,58 +1,63 @@
 'use client';
 
 import Image from 'next/image';
-import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 
-/*
- * "Iftar op locatie". Same typography and style as the "Ons verhaal" section
- * under the hero (serif title and body, outlined gold button). The carved
- * zellige hangs on the right; the background ends on the colour Testimonials
- * starts with.
- */
-const ZELLIGE = '/images/iftar/iftar-pattern-corner.4a9938e6.png';
-const EASE = [0.22, 1, 0.36, 1] as const;
+const teaAlt = {
+  nl: 'Een medewerkster van Lila Catering schenkt Marokkaanse thee uit een gouden theepot.',
+  en: 'A member of the Lila Catering team pours Moroccan tea from a golden teapot.',
+  fr: 'Une membre de l’équipe Lila Catering sert le thé marocain avec une théière dorée.',
+};
 
 export default function IftarSection() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
 
   return (
-    <section id="iftar" className="relative overflow-hidden bg-[#f3ede2] py-16 text-[#1f1f1f] sm:py-24 md:py-32">
-      {/* Carved zellige on the right (decoration only) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-10 right-0 hidden aspect-[1024/1536] w-[30vw] max-w-[460px] opacity-70 md:block"
-        style={{
-          maskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 80%, transparent 100%)',
-          WebkitMaskImage: 'linear-gradient(to bottom, transparent 0%, #000 18%, #000 80%, transparent 100%)',
-        }}
-      >
-        {/* the asset sweeps out of a bottom corner; flipped, it hangs from the top */}
-        <Image src={ZELLIGE} alt="" fill sizes="30vw" quality={75} className="-scale-y-100 object-cover" />
-      </div>
+    <section
+      id="iftar"
+      aria-labelledby="iftar-title"
+      className="grid overflow-hidden bg-[#35261e] text-[#fff9ee] antialiased md:min-h-[clamp(470px,46.875vw,900px)] md:grid-cols-[37fr_27fr]"
+    >
+      <div className="relative flex items-center justify-center py-16 pb-24 md:py-14">
+        <div className="pointer-events-none absolute bottom-0 left-0 aspect-[37/60] w-[40%] -scale-x-100 md:h-full md:max-w-[50%] md:w-auto">
+          <Image
+            src="/images/iftar/iftar-pattern-corner.4a9938e6.png"
+            alt=""
+            fill
+            sizes="(min-width: 768px) 29vw, 40vw"
+            className="object-cover"
+          />
+        </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: '-80px' }}
-        transition={{ duration: 0.8, ease: EASE }}
-        className="relative mx-auto max-w-6xl px-6 sm:px-10"
-      >
-        <div className="max-w-2xl">
-          <h2 className="mb-7 font-serif text-4xl leading-tight sm:text-5xl lg:text-6xl">{t('iftar.title')}</h2>
-
-          <p className="font-serif text-base leading-relaxed text-[#2b2925] sm:text-lg">{t('iftar.body')}</p>
-
+        <div className="relative flex w-[84%] max-w-lg flex-col items-center gap-5 text-center md:w-[72%] md:max-w-[clamp(370px,40.25vw,760px)] md:gap-[clamp(18px,1.8vw,34px)]">
+          <p className="text-[clamp(9.4px,0.94vw,16px)] font-normal uppercase leading-tight tracking-[0.32em] text-[#e7c792]">
+            Lila Catering
+          </p>
+          <h2 id="iftar-title" className="text-[clamp(38px,5.31vw,102px)] leading-[1.08] tracking-[-0.018em] text-inherit">
+            {t('iftar.title')}
+          </h2>
+          <p className="text-[clamp(14.85px,1.485vw,27px)] leading-[1.54] tracking-normal [font-variation-settings:'opsz'_20] max-md:text-base">
+            {t('iftar.body')}
+          </p>
           <a
             href="#menu-builder"
-            className="group mt-9 inline-flex items-center gap-3 border border-[#C19A5B] px-8 py-4 text-xs font-medium uppercase tracking-[0.28em] text-[#7a5a2b] transition-colors duration-300 hover:bg-[#C19A5B] hover:text-white"
+            className="group inline-flex min-h-[clamp(44px,4.375vw,80px)] min-w-[clamp(228px,22.81vw,420px)] max-w-full items-center justify-center gap-2 border border-[#ecd3ab] bg-[#372e25] px-4 py-3 text-[clamp(9.4px,0.94vw,16px)] font-normal uppercase tracking-[0.2em] transition-colors hover:bg-[#ecd3ab] hover:text-[#35261e] focus-visible:outline-offset-4"
           >
             {t('iftar.cta')}
-            <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+            <ChevronRight className="h-[1em] w-[1em] transition-transform group-hover:translate-x-1" aria-hidden="true" />
           </a>
         </div>
-      </motion.div>
+      </div>
+      <div className="relative order-first aspect-[5/4] md:order-last md:aspect-auto">
+        <Image
+          src="/gallery/g-18.jpg"
+          alt={teaAlt[lang]}
+          fill
+          sizes="(min-width: 768px) 42vw, 100vw"
+          className="object-cover object-[50%_35%] md:object-center"
+        />
+      </div>
     </section>
   );
 }

@@ -14,8 +14,8 @@ export default function OurStorySection() {
   const paragraphs = (t('ourStorySection.paragraphs') as string[]) ?? [];
 
   return (
-    <section id="about" className="scroll-mt-24 bg-[#f6f2ec] text-[#1f1f1f] py-16 sm:py-24 md:py-32">
-      <div className="mx-auto grid max-w-7xl items-center gap-10 px-6 sm:px-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-14 lg:gap-20">
+    <section id="about" className="lg:scroll-mt-24 bg-[#f6f2ec] text-[#1f1f1f] py-12 sm:py-24 md:py-32">
+      <div className="mx-auto grid max-w-7xl items-center gap-7 px-5 sm:px-10 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-14 lg:gap-20">
         <motion.figure
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -23,7 +23,7 @@ export default function OurStorySection() {
           transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
           className="mx-auto w-full max-w-[520px] md:max-w-none"
         >
-          <div className="relative aspect-[4/5] w-full overflow-hidden md:aspect-[2/3]">
+          <div className="relative aspect-square sm:aspect-[4/5] w-full overflow-hidden md:aspect-[2/3]">
             <Image
               src="/our-story-yassine.jpg"
               alt={t('ourStorySection.imageAlt') as string}
@@ -44,13 +44,13 @@ export default function OurStorySection() {
           viewport={{ once: true, margin: '-80px' }}
           transition={{ duration: 0.8, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="mb-6 flex items-center gap-4 text-[#C19A5B]" aria-hidden="true">
+          <div className="mb-3 sm:mb-6 flex items-center gap-4 text-[#C19A5B]" aria-hidden="true">
             <span className="h-px w-14 bg-[#C19A5B]/60" />
             <ZelligeStar className="h-11 w-11 sm:h-12 sm:w-12" />
             <span className="h-px w-14 bg-[#C19A5B]/60" />
           </div>
 
-          <h2 className="mb-7 font-serif text-4xl leading-tight sm:text-5xl lg:text-6xl">
+          <h2 className="mb-4 sm:mb-7 font-serif text-4xl leading-tight sm:text-5xl lg:text-6xl">
             {t('ourStorySection.title')}
           </h2>
 
@@ -62,7 +62,7 @@ export default function OurStorySection() {
 
           <Link
             href={`/${lang}/about`}
-            className="group mt-9 inline-flex items-center gap-3 border border-[#C19A5B] px-8 py-4 text-xs font-medium uppercase tracking-[0.28em] text-[#7a5a2b] transition-colors duration-300 hover:bg-[#C19A5B] hover:text-white"
+            className="group mt-6 sm:mt-9 inline-flex w-full justify-center text-center sm:w-auto items-center gap-3 border border-[#C19A5B] px-3 sm:px-8 py-4 text-xs font-medium uppercase tracking-[0.14em] sm:tracking-[0.28em] text-[#7a5a2b] transition-colors duration-300 hover:bg-[#C19A5B] hover:text-white"
           >
             {t('ourStorySection.cta')}
             <ChevronRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />

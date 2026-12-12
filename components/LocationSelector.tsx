@@ -145,10 +145,11 @@ function LocationSelector({ selectedLocation, onLocationChange, unknown, onUnkno
         ) : (
           /* Search input */
           <div ref={boxRef} className={`relative ${unknown ? 'opacity-40 pointer-events-none' : ''}`}>
-            <div className="relative flex items-center gap-3.5 bg-white border border-[#e2d8c5] focus-within:border-[#C19A5B] focus-within:ring-2 focus-within:ring-[#C19A5B]/15 px-6 py-4 shadow-[0_12px_34px_-22px_rgba(60,45,25,0.35)] transition-all duration-300">
+            <div className="relative flex items-center gap-2 sm:gap-3.5 bg-white border border-[#e2d8c5] focus-within:border-[#C19A5B] focus-within:ring-2 focus-within:ring-[#C19A5B]/15 px-3 sm:px-6 py-4 shadow-[0_12px_34px_-22px_rgba(60,45,25,0.35)] transition-all duration-300">
               <Search className="w-5 h-5 shrink-0 text-[#C19A5B]" strokeWidth={1.75} />
               <input
                 type="text"
+                aria-label={t('menuBuilder.location.title')}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onFocus={() => results.length && setOpen(true)}
@@ -190,11 +191,11 @@ function LocationSelector({ selectedLocation, onLocationChange, unknown, onUnkno
             </AnimatePresence>
 
             {/* Suggested partner venues — text cards: name, address, chevron */}
-            <div className="mt-10">
-              <div className="flex flex-col items-center mb-7">
+            <div className="mt-7 sm:mt-10">
+              <div className="flex flex-col items-center mb-5 sm:mb-7">
                 <div className="flex w-full items-center gap-5 sm:gap-8">
                   <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#C19A5B]/70" />
-                  <span className="text-[12px] sm:text-[13px] uppercase tracking-[0.34em] text-[#2b2622] whitespace-nowrap">
+                  <span className="text-[12px] sm:text-[13px] uppercase tracking-[0.18em] sm:tracking-[0.34em] text-[#2b2622] text-center sm:whitespace-nowrap">
                     {t('menuBuilder.location.suggestedLabel')}
                   </span>
                   <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#C19A5B]/70" />

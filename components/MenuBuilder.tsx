@@ -281,8 +281,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const currentStepRef = useRef<FlowStep>(1);
 
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 640px)');
-    const update = () => setIsDesktop(mq.matches);
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => {
+      setIsDesktop(mq.matches);
+      if (mq.matches) setMobileOpen(false);
+    };
     update();
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
@@ -306,6 +309,18 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     };
     const lenis = getLenis();
     lenis?.stop();
+    const trigger = document.activeElement;
+    const background = document.querySelectorAll<HTMLElement>('main, footer, body > nav');
+    const onKey = (event: KeyboardEvent) => {
+      // A collection viewer has its own Escape handler and lives in a separate portal.
+      const flow = mobileScrollRef.current?.parentElement;
+      if (event.key === 'Escape' && !event.defaultPrevented && flow?.contains(event.target as Node)) {
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    background.forEach(el => { el.inert = true; });
+    mobileScrollRef.current?.focus({ preventScroll: true });
     body.classList.add('menu-flow-open');
     body.style.position = 'fixed';
     body.style.top = `-${scrollY}px`;
@@ -314,6 +329,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     body.style.width = '100%';
     body.style.overflow = 'hidden';
     return () => {
+      document.removeEventListener('keydown', onKey);
+      background.forEach(el => { el.inert = false; });
+      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
       body.classList.remove('menu-flow-open');
       body.style.position = prev.position;
       body.style.top = prev.top;
@@ -321,7 +339,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       body.style.right = prev.right;
       body.style.width = prev.width;
       body.style.overflow = prev.overflow;
-      window.scrollTo(0, scrollY);
+      window.scrollTo({ top: scrollY, behavior: 'instant' });
       lenis?.start();
     };
   }, [mobileOpen]);
@@ -446,7 +464,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     }
     setPaidReturn(true);
     setCurrentStep(REVIEW_STEP);
-    if (!window.matchMedia('(min-width: 640px)').matches) setMobileOpen(true);
+    if (!window.matchMedia('(min-width: 1024px)').matches) setMobileOpen(true);
     // Resolve the payment id: the return URL (?pid=) is most reliable, then the
     // sessionStorage stash, then the server-side cookie fallback.
     let pid = new URLSearchParams(window.location.search).get('pid') || '';
@@ -890,7 +908,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     requestAnimationFrame(() => {
       // On mobile the flow scrolls its own container.
       if (mobileScrollRef.current) {
-        mobileScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+        mobileScrollRef.current.scrollTo({ top: 0, behavior: 'instant' });
         return;
       }
       // On desktop, anchor on the step tabs just under the fixed header — but
@@ -928,7 +946,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const advanceStep = useCallback(() => {
     setCurrentStep((s) => (s < TOTAL_STEPS ? ((s + 1) as FlowStep) : s));
     scrollToBuilder();
-  }, [scrollToBuilder]);
+  }, [scrollToBuilder, TOTAL_STEPS]);
 
   // Auto-advance after a short confirmation pause — but only if the visitor is
   // still on the step the choice was made on (a quick manual "Volgende" in the
@@ -937,7 +955,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // `action` replaces the step advance (e.g. switching to the men's menu).
   const scheduleAdvance = useCallback((stillValid: () => boolean = () => true, action?: () => void) => {
     const from = currentStepRef.current;
+    const inOverlay = !!mobileScrollRef.current;
     window.setTimeout(() => {
+      if (inOverlay && !mobileOpenRef.current) return;
       if (currentStepRef.current === from && stillValid()) (action ?? advanceStepRef.current)();
     }, AUTO_ADVANCE_MS);
   }, []);
@@ -962,6 +982,10 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
   useEffect(() => {
     const onPop = () => {
+      if (!mobileOpenRef.current && window.matchMedia('(max-width: 1023px)').matches) {
+        guardArmedRef.current = false;
+        return;
+      }
       if (currentStepRef.current > 1) {
         setCurrentStep((s) => (s > 1 ? ((s - 1) as FlowStep) : s));
         scrollToBuilder();
@@ -976,12 +1000,12 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   }, [scrollToBuilder]);
 
   useEffect(() => {
-    const engaged = mobileOpen || currentStep > 1;
+    const engaged = mobileOpen || (isDesktop && currentStep > 1);
     if (engaged && !guardArmedRef.current) {
       history.pushState({ lilaGuard: true }, '');
       guardArmedRef.current = true;
     }
-  }, [mobileOpen, currentStep]);
+  }, [mobileOpen, currentStep, isDesktop]);
 
   // Picking an event type or a date moves the flow forward automatically (the
   // short delay lets the selection state register). Users can always step back.
@@ -1865,7 +1889,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     // state changes instead of slides and springs.
     <PricesProvider prices={prices}>
     <MotionConfig reducedMotion="user">
-    <section id="menu-builder" className="relative isolate overflow-x-clip pt-16 pb-16 sm:pt-24 sm:pb-24 bg-gradient-to-b from-[#f6ece2] via-[#f5ede5] to-[#f2e9e0] text-[#1f1a17]">
+    <section id="menu-builder" className="relative isolate overflow-x-clip py-12 lg:py-24 bg-gradient-to-b from-[#f6ece2] via-[#f5ede5] to-[#f2e9e0] text-[#1f1a17]">
       {/* Atmosphere: a carved Moorish arch framing each edge, the left one
           mirrored (its pillar continues down long steps). The arches start
           at the top of the section and fade in, so they belong to the menu
@@ -1879,21 +1903,18 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
       {/* On desktop the content narrows to the space between the two arches
           (each arch strip is clamp(90px, …, 280px) wide), with a gutter. */}
-      <div
-        className="relative max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-4"
-        style={isDesktop ? { maxWidth: 'min(1180px, calc(100vw - 2 * clamp(90px, calc((100vw - 1248px) / 2 + 30px), 280px) - 72px))' } : undefined}
-      >
+      <div className="menu-builder-inner relative mx-auto max-w-xl px-5 sm:px-6 lg:px-4">
         {/* Header */}
         <div className="text-center">
           <p className="font-display font-normal text-[11px] sm:text-[14px] uppercase tracking-[0.36em] text-[#4a4038]">{t('menuBuilder.kicker')}</p>
           <DiamondDivider className="mt-4" />
-          <h2 className="mt-3 font-display text-[36px] sm:text-[48px] lg:text-[52px] leading-[1.1] font-normal text-[#1f1a17] tracking-[0]">{t('menuBuilder.title')}</h2>
+          <h2 className="mt-3 font-display text-[clamp(30px,8.5vw,36px)] sm:text-[48px] lg:text-[52px] leading-[1.1] font-normal text-[#1f1a17] tracking-[0]">{t('menuBuilder.title')}</h2>
           <p className="mt-4 font-display font-normal tracking-[0] text-[15px] sm:text-[17px] leading-relaxed text-[#2b2622] max-w-[860px] mx-auto px-2">{t('menuBuilder.description')}</p>
         </div>
 
-        {isDesktop ? (
-          /* ============ DESKTOP: inline layout ============ */
-          <>
+        {/* CSS chooses the layout before hydration, then unmount the unused desktop flow. */}
+        {isDesktop && (
+          <div className="hidden lg:contents">
             {/* Step tabs — text tabs on a hairline, gold underline on the active
                 one. Scrolls sideways when the steps don't fit. */}
             <div className="mt-10 border-b border-[#e3d8cb]">
@@ -1952,27 +1973,28 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               )}
               {renderNav()}
             </div>
-          </>
-        ) : (
-          /* ============ MOBILE: entry card + full-screen flow ============ */
-          <>
-            <div className="mt-10">
-              <div className="relative overflow-hidden rounded-[4px] border border-[#dfd2ba] bg-gradient-to-br from-[#fdfbf7] to-[#f3ecdf] p-6 shadow-[0_18px_44px_-26px_rgba(80,60,30,0.4)]">
-                <DecorStar className="pointer-events-none absolute -top-6 -right-6 w-28 h-28 text-[#C19A5B]/[0.06]" />
-                <p className="text-[11px] uppercase tracking-[0.28em] text-[#a8824a] mb-5">{stepLabels[0].label} → {stepLabels[stepLabels.length - 1].label}</p>
-                <button
-                  onClick={() => setMobileOpen(true)}
-                  className="w-full min-h-[54px] flex items-center justify-center gap-2 text-xs uppercase tracking-[0.22em] font-medium text-white bg-[#9E7F57] active:bg-[#8B6E49] rounded-[2px] shadow-[0_14px_30px_-18px_rgba(90,65,35,0.7)] active:scale-[0.98] transition-transform"
-                >
-                  {t('menuBuilder.buttons.start')}
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+          </div>
+        )}
 
-            {createPortal(
+        {/* Mobile entry and full-screen flow */}
+        <div className="mt-7 lg:hidden">
+          <div className="relative overflow-hidden rounded-[4px] border border-[#dfd2ba] bg-gradient-to-br from-[#fdfbf7] to-[#f3ecdf] p-4 sm:p-6 shadow-[0_18px_44px_-26px_rgba(80,60,30,0.4)]">
+            <DecorStar className="pointer-events-none absolute -top-6 -right-6 w-28 h-28 text-[#C19A5B]/[0.06]" />
+            <p className="text-center text-[11px] uppercase tracking-[0.16em] text-[#815f33] mb-4">{stepLabels[0].label} → {stepLabels[stepLabels.length - 1].label}</p>
+            <button
+              aria-haspopup="dialog"
+              onClick={() => setMobileOpen(true)}
+              className="w-full min-h-[54px] flex items-center justify-center gap-2 text-xs uppercase tracking-[0.14em] px-2 font-medium text-white bg-[#9E7F57] active:bg-[#8B6E49] rounded-[2px] shadow-[0_14px_30px_-18px_rgba(90,65,35,0.7)] active:scale-[0.98] transition-transform"
+            >
+              {t('menuBuilder.buttons.start')}
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        {!isDesktop && createPortal(
             <AnimatePresence>
               {mobileOpen && (
                 <motion.div
@@ -1980,38 +2002,36 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.25 }}
-                  className="fixed inset-0 z-[80] flex flex-col bg-[#f7f3ec]"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={t('menuBuilder.title')}
+                  className="fixed inset-0 z-[80] flex h-dvh flex-col bg-[#f7f3ec] [overflow-wrap:anywhere]"
                 >
                   {/* Sticky top bar */}
-                  <div className="shrink-0 bg-[#f7f3ec]/95 backdrop-blur-sm border-b border-[#e3d7c1] px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="flex items-baseline gap-1.5">
+                  <div className="shrink-0 bg-[#f7f3ec]/95 backdrop-blur-sm border-b border-[#e3d7c1] px-4 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="flex items-baseline gap-1.5" aria-live="polite">
                         <span className="font-serif text-xl leading-none text-[#C19A5B]">{String(currentStep).padStart(2, '0')}</span>
-                        <span className="text-[10px] tracking-[0.25em] text-[#b3a892]">/ {String(TOTAL_STEPS).padStart(2, '0')} · {stepLabels[currentStep - 1].label}{splitOn && (activeMenuCategory || currentDef.kind === 'starterTemp' || currentDef.kind === 'decor') ? ` · ${t(`menuBuilder.split.${activeGroup}`)}` : ''}</span>
+                        <span className="text-xs tracking-[0.08em] text-[#695c48]">/ {String(TOTAL_STEPS).padStart(2, '0')} · {stepLabels[currentStep - 1].label}{splitOn && (activeMenuCategory || currentDef.kind === 'starterTemp' || currentDef.kind === 'decor') ? ` · ${t(`menuBuilder.split.${activeGroup}`)}` : ''}</span>
                       </span>
                       <button
                         onClick={() => setMobileOpen(false)}
-                        aria-label="Close"
-                        className="flex items-center justify-center w-9 h-9 rounded-full border border-[#e3d7c1] text-[#6c655b] active:bg-[#1f1f1f] active:text-white transition-colors"
+                        aria-label={{ nl: 'Sluiten', en: 'Close', fr: 'Fermer' }[lang]}
+                        className="flex items-center justify-center w-11 h-11 shrink-0 rounded-full text-[#6c655b] active:bg-[#1f1f1f] active:text-white transition-colors"
                       >
                         <X className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="-mx-0.5 flex">
                       {stepLabels.map((s) => (
                         <button
                           key={s.step}
-                          onClick={() => s.step < currentStep && setCurrentStep(s.step as FlowStep)}
+                          onClick={() => { setCurrentStep(s.step as FlowStep); scrollToBuilder(); }}
                           disabled={s.step >= currentStep}
                           aria-label={s.label}
-                          className="h-1.5 flex-1 rounded-full overflow-hidden bg-[#e7ddcb]"
+                          className="h-6 flex-1 px-0.5 py-2.5"
                         >
-                          <motion.span
-                            className="block h-full origin-left rounded-full bg-gradient-to-r from-[#C19A5B] to-[#cda769]"
-                            initial={false}
-                            animate={{ scaleX: s.step <= currentStep ? 1 : 0 }}
-                            transition={{ duration: 0.45, ease: 'easeOut' }}
-                          />
+                          <span className={`block h-full rounded-full transition-colors ${s.step <= currentStep ? 'bg-[#b78b48]' : 'bg-[#e7ddcb]'}`} />
                         </button>
                       ))}
                     </div>
@@ -2021,8 +2041,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                       while Lenis keeps the background locked. */}
                   <div
                     ref={mobileScrollRef}
+                    tabIndex={-1}
                     data-lenis-prevent
-                    className="flex-1 overflow-y-auto overscroll-contain px-4 py-6 [-webkit-overflow-scrolling:touch]"
+                    className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 outline-none sm:px-8 [-webkit-overflow-scrolling:touch]"
                   >
                     {renderStepContent()}
                   </div>
@@ -2030,32 +2051,31 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   {/* Sticky bottom bar */}
                   <div className="shrink-0 bg-white border-t border-[#e3d7c1] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_30px_-18px_rgba(80,60,30,0.4)]">
                     {getValidationMessage() && (
-                      <p className="mb-2.5 text-center text-[10px] uppercase tracking-[0.2em] text-[#C19A5B]">{getValidationMessage()}</p>
+                      <p className="mb-2 text-center text-xs text-[#815f33]">{getValidationMessage()}</p>
                     )}
-                    <div className="flex items-center gap-3">
+                    {showLiveTotal && (
+                      <p className="mb-2 flex items-baseline justify-center gap-2 text-sm text-[#695c48]">
+                        {t('menuBuilder.review.startingFrom')}
+                        <span className="font-serif text-lg leading-tight text-[#1f1f1f]">
+                          {totalPrice != null ? <AnimatedTotal value={totalPrice} format={formatTotalCompact} /> : '…'}
+                        </span>
+                      </p>
+                    )}
+                    <div className="flex items-stretch gap-3">
                       <button
                         onClick={handlePrevStep}
                         disabled={currentStep === 1}
-                        className={`shrink-0 min-h-[52px] px-5 rounded-sm border text-xs uppercase tracking-[0.18em] transition-colors ${
-                          currentStep === 1 ? 'text-[#c1b8ab] border-[#e6ddd0]' : 'text-[#1f1f1f] border-[#1f1f1f] active:bg-[#1f1f1f] active:text-white'
-                        }`}
+                        className="min-h-12 shrink-0 rounded-sm border border-[#665747] px-4 text-xs uppercase tracking-[0.12em] active:bg-[#f5efe5] disabled:border-[#e6ddd0] disabled:text-[#998b79]"
                       >
                         {t('menuBuilder.buttons.back')}
                       </button>
-
-                      {showLiveTotal && (
-                        <div className="flex-1 min-w-0 text-center leading-tight">
-                          <p className="text-[9px] uppercase tracking-[0.2em] text-[#8a8275]">{t('menuBuilder.review.startingFrom')}</p>
-                          <p className="text-base font-serif text-[#1f1f1f] truncate">{totalPrice != null ? <AnimatedTotal value={totalPrice} format={formatTotalCompact} /> : '…'}</p>
-                        </div>
-                      )}
 
                       {currentStep < TOTAL_STEPS ? (
                         <button
                           onClick={handleNextStep}
                           disabled={!canProceedToNextStep()}
-                          className={`shrink-0 min-h-[52px] px-7 rounded-sm border text-xs uppercase tracking-[0.18em] font-medium flex items-center gap-2 transition-colors ${
-                            canProceedToNextStep() ? 'text-white bg-[#9E7F57] border-[#9E7F57] active:bg-[#8B6E49]' : 'text-[#c1b8ab] border-[#e6ddd0] bg-[#f0ebe3]'
+                          className={`min-h-12 flex-1 justify-center px-2 rounded-sm border text-xs uppercase tracking-[0.1em] font-medium flex items-center gap-2 transition-colors ${
+                            canProceedToNextStep() ? 'text-white bg-[#9E7F57] border-[#9E7F57] active:bg-[#8B6E49]' : 'text-[#877968] border-[#e6ddd0] bg-[#f0ebe3]'
                           }`}
                         >
                           {nextLabel}
@@ -2066,7 +2086,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                       ) : (
                         <button
                           onClick={() => setMobileOpen(false)}
-                          className="shrink-0 min-h-[52px] px-7 rounded-sm border border-[#1f1f1f] text-[#1f1f1f] text-xs uppercase tracking-[0.18em] font-medium active:bg-[#1f1f1f] active:text-white transition-colors"
+                          className="flex-1 min-h-12 px-2 rounded-sm border border-[#1f1f1f] text-[#1f1f1f] text-xs uppercase tracking-[0.18em] font-medium active:bg-[#1f1f1f] active:text-white transition-colors"
                         >
                           {t('menuBuilder.buttons.done')}
                         </button>
@@ -2077,8 +2097,6 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               )}
             </AnimatePresence>,
             document.body
-            )}
-          </>
         )}
       </div>
     </section>

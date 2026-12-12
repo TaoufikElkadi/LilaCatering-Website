@@ -47,7 +47,8 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
       const el = document.getElementById(id);
       if (!el) return; // cross-page hash → let the router handle it
       e.preventDefault();
-      lenis.scrollTo(el, { offset: -80 });
+      const mobile = window.matchMedia('(max-width: 1023px)').matches;
+      lenis.scrollTo(el, mobile ? { duration: 0.75 } : { offset: -80 });
     };
     document.addEventListener('click', onClick);
 

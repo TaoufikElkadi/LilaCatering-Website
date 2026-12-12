@@ -6,7 +6,7 @@ import { useLanguage } from '@/components/LanguageProvider';
 import { useRef } from 'react';
 
 export default function About() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const hero = t('aboutPage.hero');
   const journey = t('aboutPage.journey');
   const tradition = t('aboutPage.tradition');
@@ -56,7 +56,7 @@ export default function About() {
       </div>
 
       {/* Hero Section - OUR STORY */}
-      <section className="relative min-h-screen flex items-center justify-center overflow-hidden px-4">
+      <section className="relative min-h-[80svh] pt-28 pb-12 md:py-0 md:min-h-screen flex items-center justify-center overflow-hidden px-4">
         <div className="absolute inset-0 moroccan-pattern opacity-5" />
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -70,7 +70,7 @@ export default function About() {
             transition={{ delay: 0.2, duration: 0.8 }}
             className="mb-8"
           >
-            <p className="text-xs md:text-sm tracking-[0.4em] text-accent-gold mb-2 font-light uppercase">
+            <p className="text-xs md:text-sm tracking-[0.23em] md:tracking-[0.4em] text-accent-gold mb-2 font-light uppercase">
               {hero.tagline1}
             </p>
             <div className="w-12 h-px bg-accent-gold mx-auto my-6" />
@@ -80,7 +80,7 @@ export default function About() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.4, duration: 1 }}
-            className="text-7xl md:text-8xl lg:text-9xl font-serif font-light mb-8 text-primary-white tracking-wider"
+            className="text-[clamp(38px,11vw,72px)] leading-tight md:text-8xl lg:text-9xl font-serif font-light mb-8 text-primary-white tracking-wider"
           >
             {hero.title}
           </motion.h1>
@@ -92,7 +92,7 @@ export default function About() {
             className="mt-8"
           >
             <div className="w-12 h-px bg-accent-gold mx-auto my-6" />
-            <p className="text-xs md:text-sm tracking-[0.4em] text-accent-gold mt-2 font-light uppercase">
+            <p className="text-xs md:text-sm tracking-[0.23em] md:tracking-[0.4em] text-accent-gold mt-2 font-light uppercase">
               {hero.tagline2}
             </p>
           </motion.div>
@@ -101,7 +101,7 @@ export default function About() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.8, duration: 0.8 }}
-            className="text-base md:text-lg text-secondary-text max-w-3xl mx-auto leading-relaxed font-light mt-16"
+            className="text-base md:text-lg text-secondary-text max-w-3xl mx-auto leading-relaxed font-light mt-8 md:mt-16"
           >
             {hero.subtitle}
           </motion.p>
@@ -112,14 +112,14 @@ export default function About() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 1.5, duration: 1 }}
-          className="absolute bottom-12 left-1/2 -translate-x-1/2"
+          className="hidden md:block absolute bottom-12 left-1/2 -translate-x-1/2"
         >
           <div className="w-px h-16 bg-gradient-to-b from-accent-gold to-transparent" />
         </motion.div>
       </section>
 
       {/* Expanding Image Section */}
-      <section ref={imageRef} className="py-20 md:py-32 px-4 md:px-8 lg:px-16 bg-primary-black">
+      <section ref={imageRef} className="py-10 md:py-32 px-4 md:px-8 lg:px-16 bg-primary-black">
         <motion.div
           style={{ scale, opacity }}
           className="relative w-full h-[60vh] md:h-[80vh] overflow-hidden"
@@ -140,20 +140,20 @@ export default function About() {
       {/* Section I - Our Journey */}
       {/* overflow-x-clip: the two columns reveal from x: ±30, which on a phone
           would push the page wider than the viewport before they settle. */}
-      <section className="py-20 md:py-32 px-4 bg-primary-black relative overflow-x-clip">
+      <section className="py-10 md:py-32 px-4 bg-primary-black relative overflow-x-clip">
         <div className="max-w-7xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="text-center mb-20"
+            className="text-center mb-10 md:mb-20"
           >
             <p className="text-7xl md:text-8xl font-serif font-light text-accent-gold/20 mb-4">
               {journey.sectionNumber}
             </p>
             <div className="w-24 h-px bg-accent-gold mx-auto mb-8" />
-            <h3 className="text-4xl md:text-6xl font-serif font-light text-primary-white tracking-wide">
+            <h3 className="text-3xl md:text-6xl font-serif font-light text-primary-white tracking-wide">
               {journey.title}
             </h3>
           </motion.div>
@@ -182,7 +182,7 @@ export default function About() {
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.8 }}
-              className="relative h-[500px] md:h-[600px] group"
+              className="relative aspect-[4/5] md:aspect-auto md:h-[600px] group"
             >
               <div className="absolute inset-0 border border-accent-gold/30 translate-x-4 translate-y-4 group-hover:translate-x-2 group-hover:translate-y-2 transition-transform duration-500" />
               <Image
@@ -199,7 +199,7 @@ export default function About() {
       </section>
 
       {/* Section II - Where Tradition Meets Modern Comfort */}
-      <section className="relative py-32 md:py-40 bg-primary-charcoal">
+      <section className="relative py-16 md:py-40 bg-primary-charcoal">
         <div className="absolute inset-0 moroccan-pattern opacity-5" />
         <div className="max-w-5xl mx-auto px-4 text-center relative z-10">
           <motion.div
@@ -212,7 +212,7 @@ export default function About() {
               {tradition.sectionNumber}
             </p>
             <div className="w-24 h-px bg-accent-gold mx-auto mb-12" />
-            <h3 className="text-3xl md:text-5xl lg:text-6xl font-serif font-light mb-16 leading-tight text-primary-white tracking-wide">
+            <h3 className="text-3xl md:text-5xl lg:text-6xl font-serif font-light mb-8 md:mb-16 leading-tight text-primary-white tracking-wide">
               {tradition.title}
             </h3>
             <p className="text-base md:text-lg text-secondary-text leading-relaxed font-light max-w-3xl mx-auto">
@@ -244,7 +244,7 @@ export default function About() {
       </section>
 
       {/* Quote Section */}
-      <section className="py-32 md:py-40 px-4 bg-primary-black relative">
+      <section className="py-16 md:py-40 px-4 bg-primary-black relative">
         <div className="absolute inset-0 moroccan-pattern opacity-5" />
         <div className="max-w-4xl mx-auto relative z-10">
           <motion.div
@@ -257,7 +257,7 @@ export default function About() {
             <div className="mb-12">
               <div className="w-1 h-16 bg-accent-gold mx-auto mb-8" />
             </div>
-            <blockquote className="text-2xl md:text-4xl lg:text-5xl font-serif font-light italic text-primary-white mb-16 leading-relaxed">
+            <blockquote className="text-2xl md:text-4xl lg:text-5xl font-serif font-light italic text-primary-white mb-8 md:mb-16 leading-relaxed">
               &ldquo;{quote.text}&rdquo;
             </blockquote>
             <div className="w-24 h-px bg-accent-gold mx-auto mb-8" />
@@ -293,7 +293,7 @@ export default function About() {
       </section>
 
       {/* Section III - Our Culinary Philosophy */}
-      <section className="py-32 md:py-40 px-4 bg-primary-black relative">
+      <section className="py-16 md:py-40 px-4 bg-primary-black relative">
         <div className="absolute inset-0 moroccan-pattern opacity-5" />
         <div className="max-w-5xl mx-auto relative z-10">
           <motion.div
@@ -301,7 +301,7 @@ export default function About() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="text-center mb-24"
+            className="text-center mb-12 md:mb-24"
           >
             <p className="text-7xl md:text-8xl font-serif font-light text-accent-gold/20 mb-8">
               {philosophy.sectionNumber}
@@ -312,7 +312,7 @@ export default function About() {
             </h3>
           </motion.div>
 
-          <div className="max-w-3xl mx-auto space-y-16">
+          <div className="max-w-3xl mx-auto space-y-9 md:space-y-16">
             {philosophy.principles.map((principle: any, index: number) => (
               <motion.div
                 key={principle.number}
@@ -322,9 +322,9 @@ export default function About() {
                 transition={{ duration: 0.6, delay: index * 0.1 }}
                 className="relative"
               >
-                <div className="flex items-start gap-8">
+                <div className="flex items-start gap-4 md:gap-8">
                   <div className="flex-shrink-0">
-                    <span className="text-5xl md:text-6xl font-serif text-accent-gold/30 font-light">
+                    <span className="text-3xl md:text-6xl font-serif text-accent-gold/30 font-light">
                       {principle.number}
                     </span>
                   </div>
@@ -345,7 +345,7 @@ export default function About() {
       </section>
 
       {/* Section IV - The People Behind */}
-      <section className="py-32 md:py-40 px-4 bg-primary-charcoal relative">
+      <section className="py-16 md:py-40 px-4 bg-primary-charcoal relative">
         <div className="absolute inset-0 moroccan-pattern opacity-5" />
         <div className="max-w-6xl mx-auto relative z-10">
           <motion.div
@@ -353,7 +353,7 @@ export default function About() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="text-center mb-20"
+            className="text-center mb-10 md:mb-20"
           >
             <p className="text-7xl md:text-8xl font-serif font-light text-accent-gold/20 mb-8">
               {team.sectionNumber}
@@ -372,7 +372,7 @@ export default function About() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.8 }}
-            className="relative h-[400px] md:h-[600px] mt-16 group"
+            className="relative aspect-square md:aspect-auto md:h-[600px] mt-16 group"
           >
             <div className="absolute inset-0 border border-accent-gold/30 -translate-x-4 -translate-y-4 group-hover:-translate-x-2 group-hover:-translate-y-2 transition-transform duration-500" />
             <Image
@@ -388,7 +388,7 @@ export default function About() {
       </section>
 
       {/* CTA Section */}
-      <section className="py-32 md:py-40 px-4 bg-primary-black relative border-t border-accent-gold/20">
+      <section className="py-16 md:py-40 px-4 bg-primary-black relative border-t border-accent-gold/20">
         <div className="absolute inset-0 moroccan-pattern opacity-5" />
         <div className="max-w-4xl mx-auto text-center relative z-10">
           <motion.div
@@ -398,7 +398,7 @@ export default function About() {
             transition={{ duration: 0.8 }}
           >
             <div className="w-1 h-16 bg-accent-gold mx-auto mb-12" />
-            <h2 className="text-4xl md:text-5xl lg:text-6xl font-serif font-light text-primary-white mb-8 tracking-wide leading-tight">
+            <h2 className="text-3xl md:text-5xl lg:text-6xl font-serif font-light text-primary-white mb-8 tracking-wide leading-tight">
               {cta.titleLine1}
               <br />
               {cta.titleLine2}
@@ -407,10 +407,10 @@ export default function About() {
               {cta.subtitle}
             </p>
             <motion.a
-              href="#menu-builder"
+              href={`/${lang}#menu-builder`}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
-              className="inline-block px-12 py-5 bg-accent-gold text-primary-black font-light text-base md:text-lg tracking-wider hover:bg-accent-gold-light transition-all duration-300 relative group overflow-hidden"
+              className="inline-block px-5 md:px-12 py-5 bg-accent-gold text-primary-black font-light text-base md:text-lg tracking-wider hover:bg-accent-gold-light transition-all duration-300 relative group overflow-hidden"
             >
               <span className="relative z-10">{cta.button}</span>
               <div className="absolute inset-0 bg-accent-gold-light transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />

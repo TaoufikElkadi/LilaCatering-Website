@@ -31,7 +31,7 @@ function EventTypeSelector({ selectedEventType, onEventTypeChange }: EventTypeSe
   const eventTypeIds: EventType[] = ['wedding', 'engagement', 'henna', 'birth', 'other'];
 
   return (
-    <div className="space-y-8 sm:space-y-9">
+    <div className="space-y-5 sm:space-y-9">
       <StepHeader title={t('menuBuilder.eventType.title')} subtitle={t('menuBuilder.eventType.subtitle')} />
 
       {/* Full-bleed photo cards: name bottom-left, radio bottom-right */}
@@ -50,8 +50,8 @@ function EventTypeSelector({ selectedEventType, onEventTypeChange }: EventTypeSe
               onClick={() => onEventTypeChange(id)}
               aria-pressed={isSelected}
               whileHover={{ y: -4, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }}
-              className={`group relative block aspect-[235/280] overflow-hidden rounded-[4px] text-left bg-[#3a2d22] shadow-[0_14px_30px_-20px_rgba(50,35,20,0.55)] outline-none transition-shadow duration-500 hover:shadow-[0_26px_50px_-24px_rgba(50,35,20,0.6)] focus-visible:ring-2 focus-visible:ring-[#9E7F57] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f5ece3] ${
-                index === eventTypeIds.length - 1 ? 'col-span-2 sm:col-span-1 aspect-auto sm:aspect-[235/280] h-[220px] sm:h-auto' : ''
+              className={`group relative block w-full sm:aspect-[235/280] overflow-hidden rounded-[4px] text-left bg-[#3a2d22] shadow-[0_14px_30px_-20px_rgba(50,35,20,0.55)] outline-none transition-shadow duration-500 hover:shadow-[0_26px_50px_-24px_rgba(50,35,20,0.6)] focus-visible:ring-2 focus-visible:ring-[#9E7F57] focus-visible:ring-offset-2 focus-visible:ring-offset-[#f5ece3] ${
+                index === eventTypeIds.length - 1 ? 'col-span-2 sm:col-span-1 h-[128px] sm:h-auto' : 'max-sm:aspect-square'
               }`}
             >
               <Image
@@ -59,7 +59,7 @@ function EventTypeSelector({ selectedEventType, onEventTypeChange }: EventTypeSe
                 alt=""
                 fill
                 className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05]"
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 240px"
+                sizes={id === 'other' ? '(max-width: 639px) 100vw, (max-width: 1023px) 33vw, 240px' : '(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 240px'}
               />
               <span className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 via-[38%] to-transparent to-[62%]" />
 
@@ -70,12 +70,12 @@ function EventTypeSelector({ selectedEventType, onEventTypeChange }: EventTypeSe
                 }`}
               />
 
-              <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-4 lg:px-3.5 min-[1440px]:px-5 pb-4 sm:pb-[17px]">
-                <span className="font-display font-normal tracking-[0] min-w-0 text-[17px] lg:text-[15px] min-[1440px]:text-[17px] leading-[1.2] text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.35)]">
+              <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-3 sm:px-4 lg:px-3.5 min-[1440px]:px-5 pb-4 sm:pb-[17px]">
+                <span className="font-display font-normal tracking-[0] min-w-0 text-[clamp(14px,4vw,17px)] lg:text-[15px] min-[1440px]:text-[17px] leading-[1.2] text-white drop-shadow-[0_1px_8px_rgba(0,0,0,0.35)]">
                   {name}
                 </span>
                 <span
-                  className="mb-0.5 flex h-6 w-6 lg:h-5 lg:w-5 min-[1680px]:h-6 min-[1680px]:w-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-300"
+                  className="max-sm:absolute max-sm:-top-[1.75rem] max-sm:left-3 mb-0.5 flex h-5 w-5 sm:h-6 sm:w-6 lg:h-5 lg:w-5 min-[1680px]:h-6 min-[1680px]:w-6 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-300"
                   style={
                     isSelected
                       ? { backgroundColor: GOLD, borderColor: GOLD }

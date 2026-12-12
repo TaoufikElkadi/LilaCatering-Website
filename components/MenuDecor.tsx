@@ -32,10 +32,10 @@ export const DiamondDivider = ({ className = '' }: { className?: string }) => (
 // the text baseline.
 export function StepTitle({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <div className={`flex items-end justify-center gap-6 sm:gap-[60px] ${className}`}>
-      <span className="hidden sm:block mb-[0.38em] h-px w-[106px] shrink-0 bg-[#c9a16a]" aria-hidden="true" />
-      <h3 className="font-display text-[30px] sm:text-[42px] leading-[1.15] font-normal tracking-[0] text-[#1f1a17]">{children}</h3>
-      <span className="hidden sm:block mb-[0.38em] h-px w-[106px] shrink-0 bg-[#c9a16a]" aria-hidden="true" />
+    <div className={`flex items-end justify-center gap-6 lg:gap-[60px] ${className}`}>
+      <span className="hidden lg:block mb-[0.38em] h-px w-[106px] shrink-0 bg-[#c9a16a]" aria-hidden="true" />
+      <h3 className="font-display text-[clamp(26px,7.6vw,32px)] sm:text-[36px] lg:text-[42px] leading-[1.15] font-normal tracking-[0] text-[#1f1a17]">{children}</h3>
+      <span className="hidden lg:block mb-[0.38em] h-px w-[106px] shrink-0 bg-[#c9a16a]" aria-hidden="true" />
     </div>
   );
 }
@@ -45,7 +45,7 @@ export function StepHeader({ title, subtitle }: { title: string; subtitle: strin
   return (
     <div className="text-center">
       <StepTitle>{title}</StepTitle>
-      <p className="mt-4 font-display font-normal text-[11px] sm:text-[13px] uppercase tracking-[0.28em] text-[#3d3630]">{subtitle}</p>
+      <p className="mt-3 sm:mt-4 font-display font-normal text-[11px] sm:text-[13px] uppercase tracking-[0.16em] sm:tracking-[0.28em] text-[#3d3630]">{subtitle}</p>
     </div>
   );
 }

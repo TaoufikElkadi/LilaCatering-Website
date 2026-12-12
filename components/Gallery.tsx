@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Image from 'next/image';
 import { useLanguage } from './LanguageProvider';
@@ -43,12 +45,111 @@ const StarIcon = () => (
   </svg>
 );
 
+const galleryCopy = {
+  nl: { view: 'Bekijk alle foto’s', close: 'Sluiten', prev: 'Vorige foto', next: 'Volgende foto' },
+  en: { view: 'View all photos', close: 'Close', prev: 'Previous photo', next: 'Next photo' },
+  fr: { view: 'Voir toutes les photos', close: 'Fermer', prev: 'Photo précédente', next: 'Photo suivante' },
+};
+const categories = ['all', 'dishes', 'events', 'decor'] as const;
+const dishes = new Set([1, 7, 9, 10, 11, 12, 13, 14, 15, 16, 21, 23, 24, 26, 28, 29, 32, 33, 34, 40, 42, 45]);
+const events = new Set([4, 6, 18, 22, 27, 30, 35, 36, 37, 39, 41, 44, 47]);
+
+export function MobileGallery({ standalone = false }: { standalone?: boolean }) {
+  const { lang, t } = useLanguage();
+  const copy = galleryCopy[lang];
+  const [category, setCategory] = useState<typeof categories[number]>('all');
+  const [index, setIndex] = useState<number | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const photos = galleryItems.filter(({ id }) =>
+    category === 'all' || category === (dishes.has(id) ? 'dishes' : events.has(id) ? 'events' : 'decor')
+  );
+  const move = (delta: number) => setIndex(i => i === null ? null : (i + delta + photos.length) % photos.length);
+  const open = index !== null;
+
+  useEffect(() => {
+    const viewer = dialog.current;
+    if (!viewer || !open) return;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const close = () => viewer.close();
+    viewer.showModal();
+    desktop.addEventListener('change', close);
+    return () => {
+      desktop.removeEventListener('change', close);
+      viewer.close();
+    };
+  }, [open]);
+
+  return (
+    <div className="lg:hidden">
+      {standalone && (
+        <div className="mb-5 flex flex-wrap gap-2">
+          {categories.map(key => (
+            <button key={key} aria-pressed={category === key} onClick={() => setCategory(key)}
+              className="min-h-11 border border-[#ab926e] px-4 text-sm aria-pressed:bg-[#816240] aria-pressed:text-white">
+              {t(`galleryPage.categories.${key}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {photos.slice(0, standalone ? photos.length : 5).map((photo, i) => (
+          <button key={photo.id} type="button" onClick={() => setIndex(i)}
+            aria-label={`${t('gallery.title')} ${i + 1} / ${photos.length}`}
+            className={`relative overflow-hidden bg-[#dcd3c5] ${i === 0 ? 'col-span-2 aspect-[3/2] sm:row-span-2 sm:aspect-auto' : 'aspect-[5/4]'}`}>
+            <Image src={photo.image} alt="" fill sizes={i === 0 ? '(max-width: 639px) 100vw, 50vw' : '(max-width: 639px) 50vw, 25vw'} className="object-cover" placeholder="blur" blurDataURL={BLUR_DATA_URL} />
+            {i === 0 && <Maximize2 aria-hidden className="absolute bottom-3 right-3 h-9 w-9 rounded-full bg-black/50 p-2.5 text-white" />}
+          </button>
+        ))}
+      </div>
+      {!standalone && (
+        <button type="button" onClick={() => setIndex(0)}
+          className="mt-5 flex min-h-[52px] w-full items-center justify-center gap-2 border border-[#9E7F57] px-2 text-[11px] uppercase tracking-[0.14em] text-[#714f29]">
+          {copy.view} ({photos.length}) <ChevronRight className="h-4 w-4" />
+        </button>
+      )}
+
+      <dialog ref={dialog} data-lenis-prevent aria-label={t('gallery.title')}
+        onClose={() => setIndex(null)}
+        onKeyDown={event => {
+          if (event.key === 'ArrowLeft') move(-1);
+          if (event.key === 'ArrowRight') move(1);
+        }}
+        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none flex-col bg-[#191411] text-[#fff9ee] backdrop:bg-black open:flex">
+        <div className="flex items-center justify-between px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <span className="text-xs uppercase tracking-[0.25em]">Lila Catering</span>
+          <button className="grid h-11 w-11 place-items-center" aria-label={copy.close} onClick={() => dialog.current?.close()}><X /></button>
+        </div>
+        <div className="relative min-h-0 flex-1 touch-pan-y touch-pinch-zoom"
+          onTouchStart={e => {
+            const touch = e.touches[0];
+            start.current = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+          }}
+          onTouchEnd={e => {
+            if (!start.current) return;
+            const dx = e.changedTouches[0].clientX - start.current.x;
+            const dy = e.changedTouches[0].clientY - start.current.y;
+            if (Math.abs(dx) > Math.max(40, Math.abs(dy))) move(dx < 0 ? 1 : -1);
+            start.current = null;
+          }}>
+          {index !== null && <Image key={photos[index].id} src={photos[index].image} alt={photos[index].alt} fill sizes="100vw" loading="eager" className="object-contain" />}
+        </div>
+        <div className="flex items-center justify-center gap-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button className="grid h-12 w-12 place-items-center" aria-label={copy.prev} onClick={() => move(-1)}><ChevronLeft /></button>
+          <span className="w-20 text-center tabular-nums" aria-live="polite">{(index ?? 0) + 1} / {photos.length}</span>
+          <button className="grid h-12 w-12 place-items-center" aria-label={copy.next} onClick={() => move(1)}><ChevronRight /></button>
+        </div>
+      </dialog>
+    </div>
+  );
+}
+
 export default function Gallery() {
   const { t } = useLanguage();
   
   return (
     <section id="gallery" className="py-12 sm:py-20 md:py-28 bg-[#ebe6dc]">
-      <div className="max-w-[90rem] mx-auto px-4 sm:px-8 lg:px-12 xl:px-16">
+      <div className="max-w-[90rem] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -70,8 +171,8 @@ export default function Gallery() {
           </p>
         </motion.div>
 
-        {/* Gallery Grid - smaller on mobile */}
-        <div className="grid grid-flow-dense grid-cols-2 md:grid-cols-3 lg:grid-cols-4 auto-rows-[140px] sm:auto-rows-[200px] md:auto-rows-[280px] gap-2 sm:gap-4">
+        <MobileGallery />
+        <div className="hidden lg:grid grid-flow-dense grid-cols-2 md:grid-cols-3 lg:grid-cols-4 auto-rows-[140px] sm:auto-rows-[200px] md:auto-rows-[280px] gap-2 sm:gap-4">
           {galleryItems.map((item, index) => (
             <motion.div
               key={item.id}

@@ -264,9 +264,8 @@ body.menu-flow-open .scroll-to-top-btn {
 }
 
 /* iOS Safari zooms the whole page when a focused field is smaller than 16px.
-   Below the sm breakpoint every control is bumped to 16px; the component-level
-   sizes still apply from sm up, so the desktop design is untouched. */
-@media (max-width: 639px) {
+   Use the mobile navigation breakpoint so this also covers landscape phones. */
+@media (max-width: 1023px) {
   input:not([type='checkbox']):not([type='radio']),
   select,
   textarea {
@@ -430,4 +429,28 @@ html[data-intro='play'] body { overflow: hidden; }
   .lila-intro-glint { display: none; }
   .lila-intro-zelligeOutline { animation: none; opacity: 1; stroke-dashoffset: 0; fill-opacity: 1; }
   .lila-intro-tile { animation: none; opacity: 1; }
+}
+
+html.mobile-nav-open,
+html:has(dialog[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@media (max-width: 1023px) {
+  main section[id] {
+    scroll-margin-top: 4.5rem;
+  }
+
+  main h2, main h3 {
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (min-width: 1024px) {
+  #menu-builder .menu-builder-inner {
+    --arch-width: clamp(90px, calc((100vw - 1248px) / 2 + 30px), 280px);
+    max-width: min(1180px, calc(100vw - 2 * var(--arch-width) - 72px));
+  }
 }

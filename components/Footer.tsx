@@ -1,9 +1,9 @@
 'use client';
 
 import Image from 'next/image';
-import Link from 'next/link';
+import { whatsappHref } from './WhatsAppButton';
 import { useState, useEffect } from 'react';
-import { MapPin, Mail, Phone } from 'lucide-react';
+import { MapPin, Mail, Phone, MessageCircle, ArrowUp } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import ZelligeStar, { type ZelligeVariant } from './ZelligeStar';
 
@@ -25,8 +25,8 @@ export default function Footer() {
       links: [
         { label: t('footer.lOverOns'), href: `${base}#about` },
         { label: t('footer.lWerkwijze'), href: `${base}#about` },
-        { label: t('footer.lReferenties'), href: `${base}#gallery` },
-        { label: t('footer.lContact'), href: `${base}#booking` },
+        { label: t('footer.lReferenties'), href: `${base}#testimonials` },
+        { label: t('footer.lContact'), href: '#contact' },
       ],
     },
     {
@@ -90,7 +90,7 @@ export default function Footer() {
           cropped from the design reference. Each wrapper fades the image top so the
           arch/plants melt in; the inner image fades on its inner side. */}
       <div
-        className="pointer-events-none absolute left-0 top-0 h-full"
+        className="pointer-events-none absolute left-0 top-0 h-full opacity-25 lg:opacity-100"
         style={{
           WebkitMaskImage:
             'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.3) 150px, rgba(0,0,0,0.75) 240px, #000 320px)',
@@ -111,7 +111,7 @@ export default function Footer() {
         />
       </div>
       <div
-        className="pointer-events-none absolute right-0 top-0 h-full hidden sm:block"
+        className="pointer-events-none absolute right-0 top-0 h-full hidden lg:block"
         style={{
           WebkitMaskImage:
             'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.3) 150px, rgba(0,0,0,0.75) 240px, #000 320px)',
@@ -132,17 +132,20 @@ export default function Footer() {
         />
       </div>
 
-      <div className="relative max-w-7xl mx-auto px-6 lg:px-12 py-16">
+      <div className="relative max-w-7xl mx-auto px-5 sm:px-6 lg:px-12 py-10 lg:py-16">
         {/* Wordmark */}
-        <div className="mb-12 flex items-center gap-3">
+        <div className="mb-7 lg:mb-12 flex items-center gap-3">
           <Image src="/logo-mark.png" alt="" width={460} height={828} sizes="40px" className="h-14 w-auto" />
           <p className="font-serif text-2xl sm:text-3xl text-[#1f1f1f]">Lila Catering</p>
+          <button type="button" className="ml-auto grid h-11 w-11 place-items-center rounded-full border border-[#baac96] lg:hidden" aria-label={t('nav.home')} onClick={() => window.scrollTo({ top: 0, behavior: 'instant' })}>
+            <ArrowUp className="h-5 w-5" />
+          </button>
         </div>
 
         {/* Columns */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-12">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-x-8 lg:gap-y-12">
           {columns.map((col, i) => (
-            <div key={col.title}>
+            <div key={col.title} className="hidden lg:block">
               <Ornament variant={ORNAMENTS[i]} />
               <h3 className="font-serif text-lg text-[#1f1f1f] mb-4">{col.title}</h3>
               <ul className="space-y-2.5 text-sm">
@@ -157,12 +160,12 @@ export default function Footer() {
             </div>
           ))}
 
-          {/* Contact column */}
-          <div>
-            <Ornament variant={ORNAMENTS[3]} />
+          {/* Contact details stay visible above the collapsible mobile link groups. */}
+          <div id="contact" className="max-lg:mb-6 max-lg:scroll-mt-20">
+            <div className="hidden lg:block"><Ornament variant={ORNAMENTS[3]} /></div>
             <h3 className="font-serif text-lg text-[#1f1f1f] mb-4">{t('footer.contactTitle')}</h3>
-            <ul className="space-y-3 text-sm text-[#6c655b]">
-              <li className="flex items-start gap-2.5">
+            <ul className="text-base text-[#50483e] lg:space-y-3 lg:text-sm lg:text-[#6c655b]">
+              <li className="flex items-start gap-2.5 max-lg:mb-2">
                 <MapPin className="w-4 h-4 text-[#C19A5B] shrink-0 mt-0.5" strokeWidth={1.75} />
                 <span>
                   De Dollard 11
@@ -171,23 +174,42 @@ export default function Footer() {
                 </span>
               </li>
               <li>
-                <a href="mailto:info@lilacatering.nl" className={`flex items-center gap-2.5 ${linkCls}`}>
+                <a href="mailto:info@lilacatering.nl" className={`flex items-center gap-2.5 max-lg:min-h-11 ${linkCls}`}>
                   <Mail className="w-4 h-4 text-[#C19A5B] shrink-0" strokeWidth={1.75} />
                   info@lilacatering.nl
                 </a>
               </li>
               <li>
-                <a href="tel:+31203635478" className={`flex items-center gap-2.5 ${linkCls}`}>
+                <a href="tel:+31203635478" className={`flex items-center gap-2.5 max-lg:min-h-11 ${linkCls}`}>
                   <Phone className="w-4 h-4 text-[#C19A5B] shrink-0" strokeWidth={1.75} />
                   020 363 5478
                 </a>
               </li>
+              <li className="lg:hidden">
+                <a className="flex min-h-11 items-center gap-2.5" href={whatsappHref} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle className="h-4 w-4 text-[#9E7F57]" /> WhatsApp
+                </a>
+              </li>
             </ul>
           </div>
+          {columns.map((col, i) => (
+            <details key={col.title} className="group border-t border-[#baac96]/60 last:border-b lg:hidden">
+              <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 font-serif text-lg [&::-webkit-details-marker]:hidden">
+                <ZelligeStar variant={ORNAMENTS[i]} still className="h-7 w-7" />
+                {col.title}
+                <span aria-hidden="true" className="ml-auto text-2xl text-[#906f47] group-open:rotate-45">+</span>
+              </summary>
+              <ul className="pb-3 pl-10">
+                {col.links.map(l => (
+                  <li key={l.label}><a href={l.href} className="flex min-h-11 items-center text-[#50483e]">{l.label}</a></li>
+                ))}
+              </ul>
+            </details>
+          ))}
         </div>
 
         {/* Gold divider with centre flower */}
-        <div className="flex items-center gap-4 my-12">
+        <div className="flex items-center gap-4 my-6 lg:my-12">
           <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#C19A5B]/40" />
           <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#C19A5B] shrink-0" fill="currentColor" aria-hidden="true">
             <path d="M12 2c1 3 2.5 4.5 5.5 5.5C14.5 8.5 13 10 12 13c-1-3-2.5-4.5-5.5-5.5C9.5 6.5 11 5 12 2zM12 11c1 3 2.5 4.5 5.5 5.5C14.5 17.5 13 19 12 22c-1-3-2.5-4.5-5.5-5.5C9.5 15.5 11 14 12 11z" />
@@ -196,7 +218,7 @@ export default function Footer() {
         </div>
 
         {/* Bottom bar */}
-        <div className="flex flex-col sm:flex-row items-center gap-6 sm:gap-4 sm:justify-between text-center sm:text-left">
+        <div className="flex flex-col lg:flex-row items-center gap-3 lg:gap-4 lg:justify-between text-center lg:text-left">
           {/* socials */}
           <div className="flex items-center gap-3">
             {socials.map((s) => (
@@ -206,7 +228,7 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={s.label}
-                className="flex items-center justify-center w-9 h-9 rounded-full border border-[#d8cbb2] text-[#6c655b] hover:border-[#C19A5B] hover:text-[#C19A5B] transition-colors"
+                className="flex items-center justify-center w-11 h-11 lg:w-9 lg:h-9 rounded-full border border-[#d8cbb2] text-[#6c655b] hover:border-[#C19A5B] hover:text-[#C19A5B] transition-colors"
               >
                 <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                   <path d={s.path} />
@@ -216,14 +238,14 @@ export default function Footer() {
           </div>
 
           {/* copyright */}
-          <p className="text-xs text-[#8a8275] order-last sm:order-none">
+          <p className="text-xs text-[#8a8275] order-last lg:order-none">
             &copy; {year} Lila Catering. {t('footer.copyright')}
           </p>
 
           {/* legal */}
-          <div className="flex items-center gap-4 text-xs text-[#8a8275]">
+          <div className="flex flex-wrap justify-center items-center gap-x-4 text-xs text-[#685e51] lg:text-[#8a8275]">
             {legal.map((l) => (
-              <a key={l.label} href={l.href} className="inline-block py-1 hover:text-[#C19A5B] transition-colors">
+              <a key={l.label} href={l.href} className="inline-flex items-center max-lg:min-h-11 py-1 hover:text-[#C19A5B] transition-colors">
                 {l.label}
               </a>
             ))}

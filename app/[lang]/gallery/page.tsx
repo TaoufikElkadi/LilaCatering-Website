@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { Metadata } from 'next';
+import { MobileGallery } from '@/components/Gallery';
 import { useLanguage } from '@/components/LanguageProvider';
 
 interface GalleryImage {
@@ -13,7 +13,7 @@ interface GalleryImage {
 }
 
 export default function Gallery() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'dishes' | 'events' | 'decor'>('all');
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null);
 
@@ -49,9 +49,9 @@ export default function Gallery() {
       : galleryImages.filter((img) => img.category === selectedCategory);
 
   return (
-    <main className="min-h-screen pt-20">
+    <main className="min-h-screen pt-16 sm:pt-[72px] lg:pt-20">
       {/* Hero Section */}
-      <section className="relative h-[50vh] bg-gradient-to-br from-primary-charcoal to-primary-black flex items-center justify-center overflow-hidden">
+      <section className="relative min-h-[16rem] py-10 lg:py-0 lg:min-h-0 lg:h-[50vh] bg-gradient-to-br from-primary-charcoal to-primary-black flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 moroccan-pattern opacity-20" />
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -59,17 +59,18 @@ export default function Gallery() {
           transition={{ duration: 0.8 }}
           className="relative z-10 text-center px-4"
         >
-          <h1 className="text-5xl md:text-7xl font-serif font-bold mb-6">
+          <h1 className="text-[clamp(35px,10vw,62px)] lg:text-7xl font-serif font-bold mb-6">
             <span className="text-accent-gold">{hero.title}</span>
           </h1>
-          <p className="text-xl text-secondary-text max-w-2xl mx-auto">
+          <p className="text-base lg:text-xl text-secondary-text max-w-2xl mx-auto">
             {hero.subtitle}
           </p>
         </motion.div>
       </section>
 
       {/* Gallery Section */}
-      <section className="py-20 bg-primary-black">
+      <section className="bg-[#ebe6dc] px-5 py-10 lg:hidden"><MobileGallery standalone /></section>
+      <section className="hidden py-20 bg-primary-black lg:block">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Category Filter */}
           <motion.div
@@ -191,7 +192,7 @@ export default function Gallery() {
       </AnimatePresence>
 
       {/* CTA Section */}
-      <section className="py-20 bg-gradient-to-b from-black to-primary-dark-red/10 moroccan-pattern">
+      <section className="bg-primary-black py-12 lg:bg-transparent lg:py-20 bg-gradient-to-b from-black to-primary-dark-red/10 moroccan-pattern">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
@@ -199,7 +200,7 @@ export default function Gallery() {
             viewport={{ once: true }}
             transition={{ duration: 0.6 }}
           >
-            <h2 className="text-4xl md:text-5xl font-serif font-bold mb-6">
+            <h2 className="text-3xl md:text-5xl font-serif font-bold mb-6">
               <span className="text-accent-gold">{cta.titleLine1}</span>
               <br />
               <span className="text-primary-white">{cta.titleLine2}</span>
@@ -208,7 +209,7 @@ export default function Gallery() {
               {cta.subtitle}
             </p>
             <motion.a
-              href="#menu-builder"
+              href={`/${lang}#menu-builder`}
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               className="inline-block px-8 py-4 gold-gradient text-primary-black font-semibold rounded-full text-lg hover:shadow-lg hover:shadow-primary-gold/50 transition-all duration-300"

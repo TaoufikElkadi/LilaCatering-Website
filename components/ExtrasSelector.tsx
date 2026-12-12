@@ -73,13 +73,13 @@ function ServiceSelector({
 
       {/* Standard included on every table */}
       <div className="max-w-3xl mx-auto">
-        <div className="relative overflow-hidden rounded-[3px] border border-[#dfd2ba] bg-gradient-to-br from-[#fdfbf7] to-[#f5efe3] p-6 sm:p-8 shadow-[0_18px_46px_-26px_rgba(80,60,30,0.4)]">
+        <div className="relative overflow-hidden rounded-[3px] border border-[#dfd2ba] bg-gradient-to-br from-[#fdfbf7] to-[#f5efe3] p-4 sm:p-8 shadow-[0_18px_46px_-26px_rgba(80,60,30,0.4)]">
           <StarSeal className="pointer-events-none absolute -top-6 -right-6 w-28 h-28 text-[#C19A5B]/[0.06]" />
-          <div className="flex items-center gap-3 mb-5">
+          <div className="flex flex-wrap items-center gap-3 mb-5">
             <span className="text-[10px] uppercase tracking-[0.32em] text-[#1f1f1f] font-medium">
               {t('menuBuilder.extras.includedTitle')}
             </span>
-            <span className="text-[9px] uppercase tracking-[0.28em] text-[#a8824a] border border-[#C19A5B]/40 px-2 py-0.5">
+            <span className="text-[10px] sm:text-[9px] uppercase tracking-[0.14em] sm:tracking-[0.28em] text-[#a8824a] border border-[#C19A5B]/40 px-2 py-0.5">
               {t('menuBuilder.extras.includedTag')}
             </span>
           </div>

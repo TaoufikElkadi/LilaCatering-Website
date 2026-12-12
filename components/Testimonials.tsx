@@ -1,5 +1,7 @@
 'use client';
 
+import MobileCarousel from './MobileCarousel';
+
 import { motion, useInView } from 'framer-motion';
 import { useRef, useEffect, useState, useMemo } from 'react';
 import { useLanguage } from './LanguageProvider';
@@ -62,11 +64,8 @@ const StarIcon = ({ size = 'sm' }: { size?: 'sm' | 'xs' }) => (
 
 export default function Testimonials() {
   const { t } = useLanguage();
-  const scrollRef = useRef<HTMLDivElement>(null);
   const statsRef = useRef<HTMLDivElement>(null);
-  const [activeTestimonial, setActiveTestimonial] = useState(0);
   const [shouldAnimate, setShouldAnimate] = useState(false);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   
   // Use Framer Motion's useInView for reliable mobile detection
   const isStatsInView = useInView(statsRef, { once: true, margin: '-100px' });
@@ -164,56 +163,14 @@ export default function Testimonials() {
     }
   };
 
-  const handleScroll = () => {
-    if (scrollRef.current) {
-      const scrollLeft = scrollRef.current.scrollLeft;
-      const cardWidth = scrollRef.current.offsetWidth * 0.85;
-      const newActive = Math.round(scrollLeft / cardWidth);
-      setActiveTestimonial(Math.min(newActive, testimonials.length - 1));
-    }
-  };
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-    };
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!touchStartRef.current) return;
-
-    const deltaX = Math.abs(e.touches[0].clientX - touchStartRef.current.x);
-    const deltaY = Math.abs(e.touches[0].clientY - touchStartRef.current.y);
-
-    // Only allow one direction at a time
-    if (deltaX > 10 || deltaY > 10) {
-      if (deltaX > deltaY) {
-        // Horizontal scroll - prevent page scroll
-        e.preventDefault();
-      } else {
-        // Vertical scroll - prevent carousel scroll, allow page scroll
-        if (scrollRef.current) {
-          scrollRef.current.style.overflowX = 'hidden';
-          setTimeout(() => {
-            if (scrollRef.current) {
-              scrollRef.current.style.overflowX = 'auto';
-            }
-          }, 100);
-        }
-      }
-    }
-  };
-
-
   return (
     // Background runs from the Iftar section's ivory into the menu builder's
     // warm cream, so neither seam shows as a hard edge.
-    <section
+    <section id="testimonials"
       className="relative isolate overflow-hidden py-12 sm:py-20 md:py-28"
       style={{ background: 'linear-gradient(to bottom, #f3ede2 0%, #f1eae0 50%, #f6ece2 100%)' }}
     >
-      <div className="max-w-[90rem] mx-auto px-4 sm:px-8 lg:px-12 xl:px-16">
+      <div className="max-w-[90rem] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -230,7 +187,7 @@ export default function Testimonials() {
           <h2 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-serif font-light text-[#1f1f1f] tracking-tight leading-[0.9] mb-2">
             {t('testimonials.title')}
           </h2>
-          <p className="text-xs sm:text-sm md:text-base text-[#6c655b] font-light">
+          <p className="text-sm sm:text-sm md:text-base text-[#6c655b] font-light">
             {t('testimonials.subtitle')}
           </p>
         </motion.div>
@@ -242,14 +199,14 @@ export default function Testimonials() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-50px' }}
           transition={{ duration: 0.6, delay: 0.1 }}
-          className="xl:hidden grid grid-cols-3 gap-3 mb-6 bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-4"
+          className="xl:hidden grid grid-cols-3 gap-1 sm:gap-3 mb-6 bg-white/60 backdrop-blur-sm border border-[#dcd3c5] px-1 py-4 sm:px-4"
         >
           <div className="text-center">
             <div ref={yearsCounter.ref} className="flex flex-col items-center gap-1">
               <div className="flex items-end justify-center gap-1">
                 <span className="text-2xl sm:text-3xl text-[#1f1f1f] font-serif font-light">{yearsCounter.count}</span>
               </div>
-              <span className="text-[#6c655b] text-[9px] uppercase tracking-[0.04em]">{t('testimonials.stats.years')}</span>
+              <span className="text-[#6c655b] text-[10px] leading-snug [overflow-wrap:anywhere] sm:uppercase sm:tracking-[0.04em]">{t('testimonials.stats.years')}</span>
             </div>
           </div>
           <div className="text-center border-x border-[#dcd3c5]">
@@ -258,7 +215,7 @@ export default function Testimonials() {
                 <span className="text-2xl sm:text-3xl text-[#1f1f1f] font-serif font-light">{eventsCounter.count}</span>
                 <span className="text-[#6c655b] text-xs mb-0.5">+</span>
               </div>
-              <span className="text-[#6c655b] text-[9px] uppercase tracking-[0.04em]">{t('testimonials.stats.events')}</span>
+              <span className="text-[#6c655b] text-[10px] leading-snug [overflow-wrap:anywhere] sm:uppercase sm:tracking-[0.04em]">{t('testimonials.stats.events')}</span>
             </div>
           </div>
           <div className="text-center">
@@ -267,36 +224,29 @@ export default function Testimonials() {
                 <span className="text-2xl sm:text-3xl text-[#1f1f1f] font-serif font-light">{satisfactionCounter.count}</span>
                 <span className="text-[#6c655b] text-xs mb-0.5">%</span>
               </div>
-              <span className="text-[#6c655b] text-[9px] uppercase tracking-[0.04em]">{t('testimonials.stats.satisfaction')}</span>
+              <span className="text-[#6c655b] text-[10px] leading-snug [overflow-wrap:anywhere] sm:uppercase sm:tracking-[0.04em]">{t('testimonials.stats.satisfaction')}</span>
             </div>
           </div>
         </motion.div>
 
         {/* Mobile: Horizontal Scrollable Testimonials */}
-        <div className="xl:hidden -mx-4 sm:-mx-8">
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            className="flex gap-4 overflow-x-auto snap-x snap-mandatory scrollbar-hide px-4 sm:px-8 pb-4 overscroll-x-contain"
-            style={{ WebkitOverflowScrolling: 'touch' }}
-          >
+        <div className="xl:hidden -mx-5 sm:-mx-8">
+          <MobileCarousel label={t('testimonials.kicker')}>
             {testimonials.map((testimonial, index) => (
               <motion.article
                 key={index}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-                className="flex-shrink-0 w-[85vw] max-w-[340px] snap-center bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-5 select-none"
+                transition={{ duration: 0.3 }}
+                className="flex flex-col bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-5 select-none"
               >
                 <div className="flex items-center gap-0.5 text-[#C19A5B] mb-4">
                   {[...Array(5)].map((_, i) => (
                     <StarIcon key={i} size="xs" />
                   ))}
                 </div>
-                <p className="text-base leading-relaxed text-[#1f1f1f] font-serif font-light mb-4 line-clamp-4">
+                <p className="text-base leading-relaxed text-[#1f1f1f] font-serif font-light mb-4 flex-1">
                   <span aria-hidden="true">&ldquo;</span>
                   {testimonial.text}
                   <span aria-hidden="true">&rdquo;</span>
@@ -312,38 +262,14 @@ export default function Testimonials() {
                 </div>
               </motion.article>
             ))}
-          </div>
-
-          {/* Dot indicators */}
-          <div className="flex justify-center gap-2 mt-4">
-            {testimonials.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => {
-                  if (scrollRef.current) {
-                    const cardWidth = scrollRef.current.offsetWidth * 0.85 + 16;
-                    scrollRef.current.scrollTo({ left: index * cardWidth, behavior: 'smooth' });
-                  }
-                }}
-                // the dot stays 8px; the button around it is a 44px touch target
-                className="grid h-11 w-11 place-items-center"
-                aria-label={`Go to testimonial ${index + 1}`}
-              >
-                <span
-                  className={`block h-2 rounded-full transition-all duration-300 ${
-                    activeTestimonial === index ? 'w-6 bg-[#C19A5B]' : 'w-2 bg-[#C19A5B]/30'
-                  }`}
-                />
-              </button>
-            ))}
-          </div>
+          </MobileCarousel>
 
           {/* CTA Button */}
-          <div className="px-4 sm:px-8 mt-6">
+          <div className="px-5 sm:px-8 mt-4">
             <motion.a
               href="#menu-builder"
               whileTap={{ scale: 0.98 }}
-              className="flex items-center justify-center h-12 w-full bg-[#9E7F57] text-white text-xs uppercase tracking-[0.2em] active:bg-[#8B6E49] transition-colors"
+              className="flex items-center justify-center min-h-12 px-2 text-center w-full bg-[#906f47] text-white text-xs uppercase tracking-[0.14em] active:bg-[#8B6E49] transition-colors"
             >
               {t('testimonials.stats.bookEvent')}
             </motion.a>
@@ -607,7 +533,7 @@ export default function Testimonials() {
                 placeholder={t('testimonials.share.emailPh')}
                 className="w-full border border-[#dcc8a4] bg-white px-4 py-3 text-sm outline-none focus:border-[#C19A5B]"
               />
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm text-[#6c655b]">{t('testimonials.share.ratingLabel')}</span>
                 <div className="flex items-center gap-1">
                   {[1, 2, 3, 4, 5].map((n) => (
@@ -615,7 +541,7 @@ export default function Testimonials() {
                       key={n}
                       type="button"
                       onClick={() => setShare((s) => ({ ...s, rating: n }))}
-                      className={n <= share.rating ? 'text-[#C19A5B]' : 'text-[#d8cbb2]'}
+                      className={`grid h-11 w-10 place-items-center sm:h-auto sm:w-auto ${n <= share.rating ? 'text-[#C19A5B]' : 'text-[#d8cbb2]'}`}
                       aria-label={`${n}`}
                     >
                       <StarIcon />

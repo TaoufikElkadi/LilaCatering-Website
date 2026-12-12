@@ -46,10 +46,8 @@ export default function Hero() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isVideoLoaded, setIsVideoLoaded] = useState(false);
   const [enableVideo, setEnableVideo] = useState(false);
-  // The reel's own music rides in the video file so it stays in sync with the
-  // footage. Browsers only autoplay muted video, so it plays muted and is
-  // unmuted on the first genuine user gesture; the toggle lets the visitor mute
-  // it. Default "on" (intent to play once a gesture allows it).
+  // Phones opt into music through the speaker button. Keep the existing
+  // first-interaction behaviour for the desktop reel.
   const [soundOn, setSoundOn] = useState(true);
   const soundOnRef = useRef(soundOn);
   soundOnRef.current = soundOn;
@@ -77,6 +75,11 @@ export default function Hero() {
   };
 
   useEffect(() => {
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      soundOnRef.current = false;
+      setSoundOn(false);
+      return;
+    }
     // Only events browsers accept as activation for audio: Safari ignores
     // pointerdown/touchstart, so click/touchend/keydown are the reliable ones.
     // Scrolling is not activation at all. Listeners stay until sound starts.
@@ -132,7 +135,10 @@ export default function Hero() {
     video.setAttribute('webkit-playsinline', 'true');
     video.setAttribute('x5-playsinline', 'true');
 
+    const mobile = window.matchMedia('(max-width: 1023px)');
+    let inView = true;
     const playVideo = async () => {
+      if (document.hidden || (mobile.matches && !inView)) return;
       try {
         await video.play();
       } catch {
@@ -149,7 +155,9 @@ export default function Hero() {
 
     const observer = new IntersectionObserver(
       (entries) => entries.forEach((entry) => {
-        if (entry.isIntersecting && video.paused) playVideo();
+        inView = entry.isIntersecting;
+        if (inView && video.paused) playVideo();
+        if (!inView && mobile.matches) video.pause();
       }),
       { threshold: 0.1 }
     );
@@ -194,10 +202,8 @@ export default function Hero() {
   const eventOptions = L.eventOptions[lang];
 
   return (
-    <section data-hero className="relative h-[80svh] min-h-[600px] sm:h-[118vh] sm:min-h-[780px] w-full overflow-hidden bg-[#ebe6dc] sm:bg-black text-white">
-      {/* Background video. On phones the hero is 80% of the screen: a shorter
-          box crops less of the landscape reel (more of each scene visible).
-          The hero ends with a hard edge on the next section (owner's call). */}
+    <section data-hero className="relative h-[92svh] min-h-[480px] lg:h-[118vh] lg:min-h-[780px] w-full overflow-hidden bg-[#ebe6dc] sm:bg-black text-white">
+      {/* The hero ends with a hard edge on the next section. */}
       <div className="absolute inset-0 bg-black">
         <Image
           src="/hero-reel-poster.jpg"
@@ -205,7 +211,7 @@ export default function Hero() {
           aria-hidden="true"
           fill
           priority
-          sizes="100vw"
+          sizes="(max-width: 639px) 160vw, 100vw"
           quality={70}
           className="object-cover"
         />
@@ -237,33 +243,31 @@ export default function Hero() {
 
       {/* Soft focal glow behind the logo so it stays legible over bright video
           frames, without tinting the whole video. */}
-      <div className="pointer-events-none absolute left-1/2 top-[42%] hidden sm:block -translate-x-1/2 -translate-y-1/2 w-[760px] h-[440px] sm:h-[620px] max-w-[92vw] bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.45),rgba(0,0,0,0.2)_45%,transparent_70%)]" />
+      <div className="pointer-events-none absolute left-1/2 top-1/2 lg:top-[42%] -translate-x-1/2 -translate-y-1/2 w-full h-full lg:w-[760px] lg:h-[620px] lg:max-w-[92vw] bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.45),rgba(0,0,0,0.2)_45%,transparent_70%)]" />
 
-      {/* Sound toggle */}
-      <button
-        type="button"
-        onClick={toggleSound}
-        aria-label={soundOn ? 'Geluid uit' : 'Geluid aan'}
-        aria-pressed={soundOn}
-        className="absolute z-20 top-[calc(80svh-9.5rem)] right-4 sm:top-[calc(100vh-9rem)] sm:right-6 flex items-center justify-center w-11 h-11 rounded-full bg-black/40 backdrop-blur-sm border border-white/30 text-white/90 hover:bg-black/60 hover:border-white/50 transition-colors"
-      >
-        {soundOn ? <Volume2 className="w-[18px] h-[18px]" /> : <VolumeX className="w-[18px] h-[18px]" />}
-      </button>
+      {isVideoLoaded && (
+        <button
+          type="button"
+          onClick={toggleSound}
+          aria-label={{ nl: 'Geluid', en: 'Sound', fr: 'Son' }[lang]}
+          aria-pressed={soundOn}
+          className="absolute z-20 bottom-[6.25rem] right-5 lg:bottom-auto lg:top-[calc(100vh-9rem)] lg:right-6 flex items-center justify-center w-11 h-11 rounded-full bg-black/40 backdrop-blur-sm border border-white/30 text-white/90 hover:bg-black/60 hover:border-white/50 transition-colors"
+        >
+          {soundOn ? <Volume2 className="w-[18px] h-[18px]" /> : <VolumeX className="w-[18px] h-[18px]" />}
+        </button>
+      )}
 
       {/* Foreground: the FIRST viewport holds the centered logo + reservation bar
           (so the bar is always fully visible); the section itself runs on below
           the fold, where the video dissolves into the next section's cream. */}
-      <div className="relative z-10 h-full sm:h-screen flex flex-col">
-        {/* Centered logo lockup. Phones show only the tagline, low above the
-            reservation button — the header already carries the mark, so the
-            video stays clear. */}
-        <div className="flex-1 flex flex-col items-center justify-end pb-20 sm:justify-center sm:pb-0 text-center px-6">
+      <div className="relative z-10 h-full lg:h-screen flex flex-col">
+        <div className="flex-1 flex flex-col items-center justify-center pt-14 lg:pt-0 text-center px-5 lg:px-6">
         {/* Location / tagline */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7 }}
-          className="space-y-1.5 sm:space-y-1 text-[12px] sm:text-[11px] uppercase tracking-[0.38em] sm:tracking-[0.42em] text-white/90 sm:text-white/85 [text-shadow:0_1px_14px_rgba(0,0,0,0.55)] sm:[text-shadow:none]"
+          className="space-y-1.5 sm:space-y-1 text-[clamp(10px,2.85vw,12px)] lg:text-[11px] uppercase tracking-[0.27em] lg:tracking-[0.42em] text-white/90 sm:text-white/85 [text-shadow:0_1px_14px_rgba(0,0,0,0.55)] sm:[text-shadow:none]"
         >
           {tagline.map((line, i) => (
             <p key={i}>{line}</p>
@@ -275,7 +279,7 @@ export default function Hero() {
           initial={{ opacity: 0, scale: 0.92 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.8, delay: 0.1 }}
-          className="mt-8 hidden sm:block"
+          className="mt-5 lg:mt-8"
         >
           <Image
             src="/logo-full.png"
@@ -283,14 +287,14 @@ export default function Hero() {
             width={937}
             height={1016}
             priority
-            sizes="(max-width: 640px) 240px, 300px"
-            className="w-[170px] sm:w-[260px] md:w-[300px] h-auto drop-shadow-[0_10px_34px_rgba(0,0,0,0.5)]"
+            sizes="(max-width: 1023px) 220px, 300px"
+            className="w-[clamp(128px,23svh,220px)] lg:w-[300px] h-auto drop-shadow-[0_10px_34px_rgba(0,0,0,0.5)]"
           />
         </motion.div>
       </div>
 
         {/* Reservation bar — pinned to the bottom of the first viewport */}
-        <div className="px-4 sm:px-6 lg:px-10 pb-6 sm:pb-8">
+        <div className="px-5 sm:px-6 lg:px-10 pb-6 lg:pb-8">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
@@ -300,7 +304,7 @@ export default function Hero() {
           {/* Mobile: a single clean CTA (the full builder collects the details) */}
           <a
             href="#menu-builder"
-            className="md:hidden group/cta relative flex items-center justify-center gap-2.5 w-full min-h-[60px] rounded-[4px] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[#1f1f1f] text-sm uppercase tracking-[0.2em] font-medium shadow-[0_18px_44px_-16px_rgba(193,154,91,0.85)] active:scale-[0.98] transition-transform"
+            className="lg:hidden group/cta relative flex items-center justify-center gap-2.5 w-full min-h-[60px] rounded-[4px] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[#1f1f1f] px-4 text-center text-[clamp(11px,3.3vw,14px)] uppercase tracking-[0.14em] font-medium shadow-[0_18px_44px_-16px_rgba(193,154,91,0.85)] active:scale-[0.98] transition-transform"
           >
             <span className="pointer-events-none absolute inset-[5px] rounded-[3px] border border-white/30" />
             <span className="relative">{L.cta[lang]}</span>
@@ -310,7 +314,7 @@ export default function Hero() {
           </a>
 
           {/* Desktop: full reservation bar */}
-          <div className="hidden md:flex bg-white rounded-[4px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.55)] md:flex-row md:items-stretch overflow-hidden">
+          <div className="hidden lg:flex bg-white rounded-[4px] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.55)] md:flex-row md:items-stretch overflow-hidden">
             {/* Field: Date */}
             <label className="flex-1 flex flex-col justify-center px-6 py-4 border-b md:border-b-0 md:border-r border-[#e7ddcb] cursor-pointer">
               <span className="text-[10px] uppercase tracking-[0.25em] text-[#a8824a] mb-1.5">{L.date[lang]}</span>

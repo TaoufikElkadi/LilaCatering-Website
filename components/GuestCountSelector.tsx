@@ -88,7 +88,7 @@ function GuestCountSelector({
               whileTap={{ scale: 0.96 }}
               transition={{ type: 'spring', stiffness: 320, damping: 24 }}
               onClick={() => onGuestCountChange(count)}
-              className={`group relative aspect-square bg-gradient-to-br from-[#fdfbf7] to-[#f6f1e8] flex flex-col items-center justify-center gap-2 border transition-[box-shadow,border-color] duration-500 ${
+              className={`group relative min-h-[84px] sm:aspect-square bg-gradient-to-br from-[#fdfbf7] to-[#f6f1e8] flex flex-col items-center justify-center gap-1 sm:gap-2 border transition-[box-shadow,border-color] duration-500 ${
                 isActive
                   ? 'border-transparent shadow-[0_16px_40px_-20px_rgba(120,90,40,0.5)]'
                   : 'border-[#e7ddcb] shadow-[0_8px_22px_-16px_rgba(60,45,25,0.25)] hover:border-[#d6c39d]'
@@ -116,7 +116,7 @@ function GuestCountSelector({
               <p className={`text-2xl md:text-[1.7rem] font-serif font-light leading-none ${isActive ? 'text-[#1f1f1f]' : 'text-[#3a352c]'}`}>
                 {count}
               </p>
-              <p className="text-[9px] tracking-[0.25em] text-[#a8824a] uppercase">
+              <p className="text-[9px] sm:tracking-[0.25em] text-[#a8824a] uppercase">
                 {t('menuBuilder.guestCount.guests')}
               </p>
             </motion.button>
@@ -128,7 +128,7 @@ function GuestCountSelector({
       <div className="space-y-6 pt-2">
         <div className="flex items-center gap-4 max-w-2xl mx-auto">
           <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#C19A5B]/50" />
-          <span className="text-[11px] tracking-[0.28em] text-[#a8824a] uppercase whitespace-nowrap">
+          <span className="text-[11px] tracking-[0.28em] text-[#a8824a] uppercase text-center sm:whitespace-nowrap">
             {t('menuBuilder.guestCount.splitLabel')}
           </span>
           <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#C19A5B]/50" />
@@ -175,7 +175,7 @@ function GuestCountSelector({
         <div className="space-y-4 max-w-2xl mx-auto">
           <div className="flex items-center gap-4">
             <span className="h-px flex-1 bg-gradient-to-r from-transparent to-[#C19A5B]/40" />
-            <span className="text-[10px] tracking-[0.25em] text-[#9a8a6a] uppercase whitespace-nowrap">{t('menuBuilder.guestCount.stepHint')}</span>
+            <span className="text-[10px] tracking-[0.25em] text-[#9a8a6a] uppercase text-center sm:whitespace-nowrap">{t('menuBuilder.guestCount.stepHint')}</span>
             <span className="h-px flex-1 bg-gradient-to-l from-transparent to-[#C19A5B]/40" />
           </div>
           <p className="text-center text-[13px] text-[#6c655b] font-light">
@@ -339,7 +339,7 @@ function GenderControl({
           onClick={() => onChange(value - step)}
           disabled={value <= 0}
           aria-label={`-${step}`}
-          className="flex items-center justify-center w-10 h-10 border border-[#dcc8a4] text-[#a8824a] transition-[background-color,color,transform] duration-150 enabled:hover:bg-[#C19A5B]/10 enabled:hover:text-[#1f1f1f] enabled:active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center justify-center w-11 h-11 lg:w-10 lg:h-10 border border-[#dcc8a4] text-[#a8824a] transition-[background-color,color,transform] duration-150 enabled:hover:bg-[#C19A5B]/10 enabled:hover:text-[#1f1f1f] enabled:active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           <Minus className="w-4 h-4" strokeWidth={2} />
         </button>
@@ -353,12 +353,12 @@ function GenderControl({
           type="button"
           onClick={() => onChange(value + step)}
           aria-label={`+${step}`}
-          className="flex items-center justify-center w-10 h-10 border border-[#dcc8a4] text-[#a8824a] transition-[background-color,color,transform] duration-150 hover:bg-[#C19A5B]/10 hover:text-[#1f1f1f] active:scale-90"
+          className="flex items-center justify-center w-11 h-11 lg:w-10 lg:h-10 border border-[#dcc8a4] text-[#a8824a] transition-[background-color,color,transform] duration-150 hover:bg-[#C19A5B]/10 hover:text-[#1f1f1f] active:scale-90"
         >
           <Plus className="w-4 h-4" strokeWidth={2} />
         </button>
       </div>
-      <span className="text-[9px] tracking-[0.25em] text-[#a8824a] uppercase">{guestsLabel}</span>
+      <span className="text-[9px] sm:tracking-[0.25em] text-[#a8824a] uppercase">{guestsLabel}</span>
       <input
         type="range"
         min={0}

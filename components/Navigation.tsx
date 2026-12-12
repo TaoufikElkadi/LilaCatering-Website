@@ -5,7 +5,8 @@ import type { CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { whatsappHref } from './WhatsAppButton';
 import { useLanguage } from './LanguageProvider';
 
 /* Sampled from the approved header artwork. */
@@ -60,6 +61,7 @@ export default function Navigation() {
   const [hidden, setHidden] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { lang, setLang, t } = useLanguage();
+  const reduceMotion = useReducedMotion();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -93,15 +95,23 @@ export default function Navigation() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [pathname]);
 
-  // Prevent body scroll when mobile menu is open
   useEffect(() => {
-    if (mobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    if (!mobileMenuOpen) return;
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const close = () => setMobileMenuOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    const background = document.querySelectorAll<HTMLElement>('main, footer');
+    background.forEach(el => { el.inert = true; });
+    document.documentElement.classList.add('mobile-nav-open');
+    desktop.addEventListener('change', close);
+    document.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = '';
+      background.forEach(el => { el.inert = false; });
+      document.documentElement.classList.remove('mobile-nav-open');
+      desktop.removeEventListener('change', close);
+      document.removeEventListener('keydown', onKey);
     };
   }, [mobileMenuOpen]);
 
@@ -109,7 +119,10 @@ export default function Navigation() {
   const navLinks = [
     { name: t('nav.home'), href: basePath },
     { name: t('nav.about'), href: `${basePath}#about` },
+    { name: t('footer.services'), href: `${basePath}#services` },
+    { name: 'Iftar', href: `${basePath}#iftar` },
     { name: t('nav.gallery'), href: `${basePath}#gallery` },
+    { name: t('footer.lContact'), href: '#contact' },
   ];
 
   // Desktop top-bar links (left cluster), mirroring an editorial hotel-style nav.
@@ -138,6 +151,7 @@ export default function Navigation() {
   };
 
   const handleLanguageChange = (nextLang: 'en' | 'fr' | 'nl') => {
+    closeMobileMenu();
     const rest = stripLocale(pathname);
     const nextPath = rest === '/' ? `/${nextLang}` : `/${nextLang}${rest}`;
     const hash = typeof window !== 'undefined' ? window.location.hash : '';
@@ -166,7 +180,9 @@ export default function Navigation() {
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="-ml-1 flex h-11 w-11 items-center justify-center rounded-full transition-colors active:bg-black/5 lg:hidden"
-              aria-label="Toggle menu"
+              aria-label="Menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-menu"
               style={{ color: ink }}
             >
               <div className="flex h-4 w-5 flex-col justify-between">
@@ -204,16 +220,13 @@ export default function Navigation() {
               ))}
             </div>
 
-            {/* Centre brand — the calligraphic mark, alone. Over the home hero the
-                big logo is already on screen (sm and up — phones have no hero
-                logo), so the mark stays tucked away and rises in once the video
-                is scrolled past. `invisible` also takes it out of the tab order. */}
+            {/* The hero carries the full logo until it scrolls out of view. */}
             <Link
               href={basePath}
               aria-label="Lila Catering"
               className={`absolute left-1/2 top-1/2 flex h-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center px-4 transition-[opacity,transform,visibility] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                 overHero
-                  ? 'sm:invisible sm:-translate-y-[35%] sm:scale-90 sm:opacity-0'
+                  ? 'invisible -translate-y-[35%] scale-90 opacity-0'
                   : 'visible scale-100 opacity-100'
               }`}
               onClick={closeMobileMenu}
@@ -276,7 +289,7 @@ export default function Navigation() {
             <a
               href={`${basePath}#menu-builder`}
               onClick={closeMobileMenu}
-              className="flex h-10 items-center justify-center px-4 text-[11px] uppercase tracking-[0.18em] text-white lg:hidden"
+              className="flex h-11 items-center justify-center px-4 text-[11px] uppercase tracking-[0.18em] text-white lg:hidden"
               style={{ backgroundColor: GOLD }}
             >
               {t('nav.quote')}
@@ -293,122 +306,62 @@ export default function Navigation() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            className="fixed inset-0 z-40 lg:hidden"
+            transition={{ duration: reduceMotion ? 0 : 0.2 }}
+            id="mobile-menu"
+            data-lenis-prevent
+            className="fixed inset-0 z-40 overflow-x-hidden overflow-y-auto overscroll-contain lg:hidden"
+            style={{ backgroundColor: BAR }}
           >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0"
-              style={{ backgroundColor: BAR }}
-              onClick={closeMobileMenu}
-            />
-
-            <motion.div
-              initial={{ opacity: 0, y: -20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
-              className="absolute inset-0 flex flex-col px-6 pb-8 pt-20"
-            >
+            <div className="relative flex min-h-full flex-col px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-20">
               <Rosette
                 className="pointer-events-none absolute -right-48 bottom-24 h-[320px] w-[320px] opacity-30"
                 style={{ color: ORNAMENT }}
               />
-
-              <nav className="relative flex flex-1 flex-col items-center justify-center space-y-1">
-                {navLinks.map((link, index) => (
-                  <motion.div
+              <nav className="relative flex flex-1 flex-col items-center justify-center py-4">
+                {navLinks.map(link => (
+                  <a
                     key={link.href}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.1 + 0.1 }}
+                    href={link.href}
+                    onClick={closeMobileMenu}
+                    className="flex min-h-[clamp(46px,7svh,68px)] items-center px-6 text-center font-serif text-[clamp(20px,3svh,28px)] uppercase tracking-wide"
+                    style={{ color: INK_STRONG }}
                   >
-                    <Link
-                      href={link.href}
-                      onClick={closeMobileMenu}
-                      className="block px-6 py-3 text-center font-serif text-2xl tracking-wide transition-colors"
-                      style={{ color: INK_STRONG }}
-                    >
-                      {link.name}
-                    </Link>
-                  </motion.div>
+                    {link.name}
+                  </a>
                 ))}
-
-                <motion.div
-                  initial={{ scaleX: 0 }}
-                  animate={{ scaleX: 1 }}
-                  transition={{ delay: 0.4 }}
-                  className="my-4 h-px w-12"
-                  style={{ backgroundColor: RULE }}
-                />
-
-                <motion.a
-                  href={`${basePath}#services`}
-                  onClick={closeMobileMenu}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.45 }}
-                  className="block py-2 text-center text-lg tracking-wide"
-                  style={{ color: INK_MUTED }}
-                >
-                  {t('footer.services')}
-                </motion.a>
-                <motion.a
+                <a
                   href={`${basePath}#menu-builder`}
                   onClick={closeMobileMenu}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.5 }}
-                  className="block py-2 text-center text-lg tracking-wide"
-                  style={{ color: GOLD }}
+                  className="mt-5 flex min-h-12 items-center justify-center border px-6 text-center text-xs uppercase tracking-[0.18em]"
+                  style={{ color: '#765630', borderColor: GOLD }}
                 >
                   {t('footer.getQuote')}
-                </motion.a>
+                </a>
               </nav>
 
-              <div className="relative border-t pt-6" style={{ borderColor: RULE }}>
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.6 }}
-                  className="mb-4 flex justify-center gap-4"
-                >
-                  {languages.map((item) => (
+              <div className="relative mx-auto mt-4 w-full max-w-sm border-t pt-4" style={{ borderColor: RULE }}>
+                <div className="flex justify-center gap-4">
+                  {languages.map(item => (
                     <button
                       key={item.code}
+                      aria-pressed={lang === item.code}
                       onClick={() => handleLanguageChange(item.code)}
-                      className="flex h-11 w-14 items-center justify-center rounded-full text-xs uppercase tracking-[0.15em] transition-all"
-                      style={
-                        lang === item.code
-                          ? { backgroundColor: GOLD, color: '#fff' }
-                          : { color: INK_MUTED, border: `1px solid ${RULE}` }
-                      }
+                      className="flex h-11 w-14 items-center justify-center rounded-full text-xs uppercase tracking-[0.15em]"
+                      style={lang === item.code ? { backgroundColor: GOLD_DEEP, color: '#fff' } : { color: INK_MUTED, border: `1px solid ${RULE}` }}
                     >
                       {item.label}
                     </button>
                   ))}
-                </motion.div>
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 0.7 }}
-                  className="flex justify-center"
-                >
-                  <a
-                    href="https://www.instagram.com/lilacatering/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex h-11 w-11 items-center justify-center rounded-full border transition-opacity hover:opacity-70"
-                    style={{ color: '#241E19', borderColor: RULE }}
-                    aria-label="Instagram"
-                  >
+                </div>
+                <div className="mt-3 flex items-center justify-center gap-5 text-sm" style={{ color: INK }}>
+                  <a href="tel:+31203635478" className="py-3">020 363 5478</a>
+                  <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="py-3">WhatsApp</a>
+                  <a href="https://www.instagram.com/lilacatering/" target="_blank" rel="noopener noreferrer" className="grid h-11 w-11 place-items-center" aria-label="Instagram">
                     <InstagramGlyph className="h-5 w-5" />
                   </a>
-                </motion.div>
+                </div>
               </div>
-            </motion.div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

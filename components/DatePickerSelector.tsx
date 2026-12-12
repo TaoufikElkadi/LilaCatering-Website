@@ -103,20 +103,20 @@ function DatePickerSelector({ selectedDate, onDateChange }: DatePickerSelectorPr
   const capacity = avail?.capacity ?? 2;
 
   return (
-    <div className="space-y-12 px-4 sm:px-6 overflow-x-hidden">
+    <div className="space-y-5 sm:space-y-12 sm:px-6 overflow-x-hidden">
       <StepHeader title={t('menuBuilder.datePicker.title')} subtitle={t('menuBuilder.datePicker.subtitle')} />
 
       <div className="max-w-2xl mx-auto w-full">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="group relative overflow-hidden rounded-[3px] border border-[#e7ddcb] bg-gradient-to-br from-[#fdfbf7] to-[#f6f1e8] shadow-[0_16px_44px_-22px_rgba(80,60,30,0.34)] p-5 sm:p-8 md:p-10"
+          className="group relative overflow-hidden rounded-[3px] border border-[#e7ddcb] bg-gradient-to-br from-[#fdfbf7] to-[#f6f1e8] shadow-[0_16px_44px_-22px_rgba(80,60,30,0.34)] px-3 py-4 sm:p-8 md:p-10"
         >
           <span className="pointer-events-none absolute inset-[6px] rounded-[2px] border border-[#C19A5B]/25" />
           <StarSeal className="pointer-events-none absolute -top-5 -right-5 w-28 h-28 text-[#C19A5B]/[0.05]" />
 
           <div className="relative">
-            <label className="flex items-center justify-center gap-3 text-[11px] tracking-[0.28em] text-[#a8824a] mb-6 text-center uppercase">
+            <label className="hidden sm:flex items-center justify-center gap-3 text-[11px] tracking-[0.28em] text-[#a8824a] mb-6 text-center uppercase">
               <StarSeal className="w-2.5 h-2.5 text-[#C19A5B]" />
               {t('menuBuilder.datePicker.selectLabel')}
               <StarSeal className="w-2.5 h-2.5 text-[#C19A5B]" />
@@ -129,7 +129,7 @@ function DatePickerSelector({ selectedDate, onDateChange }: DatePickerSelectorPr
                 onClick={prevMonth}
                 disabled={atMinMonth}
                 aria-label={t('menuBuilder.datePicker.prevMonth')}
-                className="group/arrow p-2 rounded-full text-[#C19A5B] hover:bg-[#C19A5B]/10 enabled:active:scale-90 disabled:opacity-25 disabled:hover:bg-transparent transition-[background-color,transform] duration-200"
+                className="group/arrow p-3 sm:p-2 rounded-full text-[#C19A5B] hover:bg-[#C19A5B]/10 enabled:active:scale-90 disabled:opacity-25 disabled:hover:bg-transparent transition-[background-color,transform] duration-200"
               >
                 <ChevronLeft className="w-5 h-5 transition-transform duration-300 group-enabled/arrow:group-hover/arrow:-translate-x-0.5" strokeWidth={1.75} />
               </button>
@@ -153,18 +153,18 @@ function DatePickerSelector({ selectedDate, onDateChange }: DatePickerSelectorPr
                 onClick={nextMonth}
                 disabled={atMaxMonth}
                 aria-label={t('menuBuilder.datePicker.nextMonth')}
-                className="group/arrow p-2 rounded-full text-[#C19A5B] hover:bg-[#C19A5B]/10 enabled:active:scale-90 disabled:opacity-25 disabled:hover:bg-transparent transition-[background-color,transform] duration-200"
+                className="group/arrow p-3 sm:p-2 rounded-full text-[#C19A5B] hover:bg-[#C19A5B]/10 enabled:active:scale-90 disabled:opacity-25 disabled:hover:bg-transparent transition-[background-color,transform] duration-200"
               >
                 <ChevronRight className="w-5 h-5 transition-transform duration-300 group-enabled/arrow:group-hover/arrow:translate-x-0.5" strokeWidth={1.75} />
               </button>
             </div>
 
             {/* Weekday headers */}
-            <div className="grid grid-cols-7 gap-1 mb-1">
+            <div className="grid grid-cols-7 gap-0.5 sm:gap-1 mb-1">
               {weekdays.map((w, i) => (
                 <div
                   key={i}
-                  className="text-center text-[11px] sm:text-xs tracking-[0.12em] text-[#a8824a] uppercase py-1"
+                  className="text-center text-[10px] sm:text-xs sm:tracking-[0.12em] text-[#a8824a] uppercase py-1"
                 >
                   {w}
                 </div>
@@ -180,7 +180,7 @@ function DatePickerSelector({ selectedDate, onDateChange }: DatePickerSelectorPr
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: monthDir * -36 }}
               transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
-              className="grid grid-cols-7 gap-1"
+              className="grid grid-cols-7 gap-0.5 sm:gap-1"
             >
               {cells.map((day, i) => {
                 if (day === null) return <div key={i} />;
@@ -198,6 +198,8 @@ function DatePickerSelector({ selectedDate, onDateChange }: DatePickerSelectorPr
                     key={i}
                     type="button"
                     disabled={disabled}
+                    aria-pressed={isSelected}
+                    aria-label={formatDisplayDate(dateStr)}
                     onClick={() => !disabled && onDateChange(dateStr)}
                     title={
                       full
@@ -207,7 +209,7 @@ function DatePickerSelector({ selectedDate, onDateChange }: DatePickerSelectorPr
                         : undefined
                     }
                     className={[
-                      'relative aspect-square flex items-center justify-center rounded-[3px] text-xl sm:text-2xl font-serif transition-[color,background-color,transform] duration-200',
+                      'relative min-h-11 sm:aspect-square flex items-center justify-center rounded-[3px] text-lg sm:text-2xl font-serif transition-[color,background-color,transform] duration-200',
                       isSelected
                         ? 'text-white'
                         : disabled

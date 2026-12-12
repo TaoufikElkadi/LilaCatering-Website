@@ -1,6 +1,8 @@
 'use client';
 
-import { useRef, useMemo, useState } from 'react';
+import MobileCarousel from './MobileCarousel';
+
+import { useRef, useMemo } from 'react';
 import Image from 'next/image';
 import { motion, useScroll, useTransform } from 'framer-motion';
 import { useLanguage } from './LanguageProvider';
@@ -18,9 +20,6 @@ const baseServices = [
 export default function Services() {
   const { t } = useLanguage();
   const sectionRef = useRef<HTMLDivElement | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [activeCard, setActiveCard] = useState(0);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const { scrollYProgress } = useScroll({
     target: sectionRef,
     offset: ['start end', 'end start'],
@@ -28,47 +27,6 @@ export default function Services() {
 
   const middleY = useTransform(scrollYProgress, [0, 0.5, 1], [80, 0, -80]);
   const rightY = useTransform(scrollYProgress, [0, 0.5, 1], [120, 0, -120]);
-
-  const handleScroll = () => {
-    if (scrollRef.current) {
-      const scrollLeft = scrollRef.current.scrollLeft;
-      const cardWidth = scrollRef.current.offsetWidth * 0.85;
-      const newActive = Math.round(scrollLeft / cardWidth);
-      setActiveCard(Math.min(newActive, baseServices.length - 1));
-    }
-  };
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-    };
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!touchStartRef.current) return;
-
-    const deltaX = Math.abs(e.touches[0].clientX - touchStartRef.current.x);
-    const deltaY = Math.abs(e.touches[0].clientY - touchStartRef.current.y);
-
-    // Only allow one direction at a time
-    if (deltaX > 10 || deltaY > 10) {
-      if (deltaX > deltaY) {
-        // Horizontal scroll - prevent page scroll
-        e.preventDefault();
-      } else {
-        // Vertical scroll - prevent carousel scroll, allow page scroll
-        if (scrollRef.current) {
-          scrollRef.current.style.overflowX = 'hidden';
-          setTimeout(() => {
-            if (scrollRef.current) {
-              scrollRef.current.style.overflowX = 'auto';
-            }
-          }, 100);
-        }
-      }
-    }
-  };
 
   const cards = useMemo(() => {
     const copy = t('services.cards') as Record<string, { title: string; description: string }>;
@@ -82,7 +40,7 @@ export default function Services() {
 
   return (
     <section id="services" className="py-12 sm:py-20 md:py-28 bg-[#ebe6dc] text-[#1f1f1f]" ref={sectionRef}>
-      <div className="max-w-[90rem] mx-auto px-4 sm:px-8 lg:px-12 xl:px-16">
+      <div className="max-w-[90rem] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -91,32 +49,25 @@ export default function Services() {
           className="text-center space-y-2 sm:space-y-4 mb-8 sm:mb-16"
         >
           <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.3em] sm:tracking-[0.35em] text-[#6c655b]">{t('services.kicker')}</p>
-          <h2 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-serif uppercase tracking-[0.06em] leading-tight">
+          <h2 className="text-balance text-[clamp(20px,5.9vw,26px)] sm:text-3xl md:text-4xl lg:text-5xl font-serif uppercase tracking-[0.06em] leading-tight">
             {t('services.title')}
           </h2>
-          <p className="text-sm sm:text-base md:text-lg text-[#4a4742] max-w-4xl mx-auto leading-relaxed">
+          <p className="text-[15px] sm:text-base md:text-lg text-[#4a4742] max-w-4xl mx-auto leading-relaxed">
             {t('services.subtext')}
           </p>
         </motion.div>
 
         {/* Mobile: Horizontal Carousel */}
-        <div className="lg:hidden -mx-4 sm:-mx-8">
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            onTouchStart={handleTouchStart}
-            onTouchMove={handleTouchMove}
-            className="flex gap-4 overflow-x-auto snap-x snap-mandatory scrollbar-hide px-4 sm:px-8 pb-4 overscroll-x-contain"
-            style={{ WebkitOverflowScrolling: 'touch' }}
-          >
-            {cards.map((service, index) => (
+        <div className="lg:hidden -mx-5 sm:-mx-8">
+          <MobileCarousel label={t('services.kicker')}>
+            {cards.map((service) => (
               <motion.div
                 key={service.id}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
-                transition={{ duration: 0.5, delay: index * 0.1 }}
-                className="flex-shrink-0 w-[85vw] max-w-[340px] snap-center select-none"
+                transition={{ duration: 0.3 }}
+                className="select-none"
               >
                 <div className="flex flex-col">
                   <div className="relative w-full aspect-[4/3] overflow-hidden bg-[#d9d0c3] mb-4">
@@ -136,12 +87,12 @@ export default function Services() {
                   <h3 className="text-base font-serif uppercase tracking-[0.06em] text-center mb-2">
                     {service.title}
                   </h3>
-                  <p className="text-xs text-[#4a4742] leading-relaxed text-center mb-4 line-clamp-3">
+                  <p className="text-sm text-[#4a4742] leading-relaxed text-center mb-2">
                     {service.description}
                   </p>
                   <a
                     href="#menu-builder"
-                    className="flex items-center justify-center gap-2 py-3 text-[11px] uppercase tracking-[0.2em] text-[#1f1f1f]"
+                    className="flex items-center justify-center gap-2 min-h-11 py-3 text-[11px] uppercase tracking-[0.2em] text-[#1f1f1f]"
                   >
                     <span>{t('services.cta')}</span>
                     <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -151,31 +102,7 @@ export default function Services() {
                 </div>
               </motion.div>
             ))}
-          </div>
-
-          {/* Dot indicators */}
-          <div className="flex justify-center gap-2 mt-4">
-            {cards.map((_, index) => (
-              <button
-                key={index}
-                onClick={() => {
-                  if (scrollRef.current) {
-                    const cardWidth = scrollRef.current.offsetWidth * 0.85 + 16;
-                    scrollRef.current.scrollTo({ left: index * cardWidth, behavior: 'smooth' });
-                  }
-                }}
-                // the dot stays 8px; the button around it is a 44px touch target
-                className="grid h-11 w-11 place-items-center"
-                aria-label={`Go to service ${index + 1}`}
-              >
-                <span
-                  className={`block h-2 rounded-full transition-all duration-300 ${
-                    activeCard === index ? 'w-6 bg-[#C19A5B]' : 'w-2 bg-[#C19A5B]/30'
-                  }`}
-                />
-              </button>
-            ))}
-          </div>
+          </MobileCarousel>
         </div>
 
         {/* Desktop: 3-column grid with parallax */}

@@ -180,7 +180,7 @@ async function clearFailures(key: string) {
 }
 
 export function clientIp(req: NextRequest): string {
-  const ip = req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown';
+  const ip = req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown';
   return ip.trim().slice(0, 64);
 }
 

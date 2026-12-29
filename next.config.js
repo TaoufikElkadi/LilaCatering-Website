@@ -19,7 +19,13 @@ const nextConfig = {
   // Production optimizations
   poweredByHeader: false,
 
-  // Security headers on every response.
+  async redirects() {
+    return [
+      { source: "/:path*", has: [{ type: "host", value: "lilacatering.nl" }], destination: "https://www.lilacatering.nl/:path*", permanent: true },
+    ];
+  },
+
+  // Security headers on every response (static files: public/_headers).
   async headers() {
     return [
       {

@@ -62,8 +62,10 @@ export function isHhMm(value: unknown): value is string {
   return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
-/** Best-effort client IP (Vercel sets x-forwarded-for / x-real-ip). */
+/** Best-effort client IP (Cloudflare sets cf-connecting-ip; visitors cannot fake it). */
 export function clientIp(req: Request): string {
+  const cf = req.headers.get('cf-connecting-ip');
+  if (cf) return cf;
   const xff = req.headers.get('x-forwarded-for');
   if (xff) return xff.split(',')[0].trim();
   return req.headers.get('x-real-ip') || 'unknown';

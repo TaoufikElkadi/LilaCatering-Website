@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from './LanguageProvider';
 import type { Slot } from '@/lib/booking';
-import { FlowMark, flow, useFlowMobile } from './flow/FlowKit';
+import { FlowMark, flow } from './flow/FlowKit';
 
 interface Props {
   offerteSummary: string;
@@ -13,7 +13,6 @@ const localeTag = (lang: string) => (lang === 'nl' ? 'nl-NL' : lang === 'fr' ? '
 
 export default function AppointmentScheduler({ offerteSummary }: Props) {
   const { t, lang } = useLanguage();
-  const mobile = useFlowMobile();
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
@@ -86,13 +85,13 @@ export default function AppointmentScheduler({ offerteSummary }: Props) {
     }
   };
 
-  const notice = mobile ? 'py-4 text-[16px] leading-relaxed text-[#6c655b]' : 'text-sm text-[#8a8275] text-center py-6';
+  const notice = 'py-4 text-[16px] leading-relaxed text-[#6c655b]';
 
   if (status === 'done') {
     return (
-      <div className={mobile ? 'border-y border-[#e2d6c0] py-5' : 'text-center py-8'}>
-        <p className={mobile ? `mb-1 ${flow.heading}` : 'text-lg font-serif text-[#1f1f1f] mb-2'}>{t('menuBuilder.booking.scheduler.success')}</p>
-        <p className={mobile ? 'text-[16px] leading-relaxed text-[#6c655b]' : 'text-sm text-[#6c655b]'}>{t('menuBuilder.booking.scheduler.successDesc')}</p>
+      <div className={'border-y border-[#e2d6c0] py-5'}>
+        <p className={`mb-1 ${flow.heading}`}>{t('menuBuilder.booking.scheduler.success')}</p>
+        <p className={'text-[16px] leading-relaxed text-[#6c655b]'}>{t('menuBuilder.booking.scheduler.successDesc')}</p>
       </div>
     );
   }
@@ -109,10 +108,9 @@ export default function AppointmentScheduler({ offerteSummary }: Props) {
     return <p className={notice}>{t('menuBuilder.booking.scheduler.noSlots')}</p>;
   }
 
-  if (mobile) {
-    const field =
+  const field =
       'w-full min-h-[52px] rounded-[4px] border border-[#c9b58f] bg-transparent px-4 text-[16px] text-[#1f1f1f] outline-none placeholder:text-[#6c655b] focus:border-[#7d5f31] focus:ring-1 focus:ring-[#7d5f31]';
-    return (
+return (
       <div className="space-y-8">
         <div>
           <p className={`border-b border-[#e2d6c0] pb-3 ${flow.heading}`}>{t('menuBuilder.booking.scheduler.pickDate')}</p>
@@ -180,95 +178,4 @@ export default function AppointmentScheduler({ offerteSummary }: Props) {
         )}
       </div>
     );
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* Date picker */}
-      <div>
-        <p className="text-[11px] tracking-[0.28em] text-[#a8824a] uppercase mb-3 text-center">
-          {t('menuBuilder.booking.scheduler.pickDate')}
-        </p>
-        <div className="flex flex-wrap justify-center gap-2">
-          {dates.map((d) => (
-            <button
-              key={d}
-              onClick={() => {
-                setSelectedDate(d);
-                setSelected(null);
-              }}
-              className={`border-[1.5px] px-4 py-2 text-[13px] tracking-[0.02em] transition-colors ${
-                selectedDate === d
-                  ? 'border-[#C19A5B] bg-[#C19A5B]/[0.08] text-[#1f1f1f] font-medium'
-                  : 'border-[#e0d3b8] bg-white/50 text-[#4a443b] hover:border-[#cdb589]'
-              }`}
-            >
-              {fmtDate(d)}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Time picker */}
-      {selectedDate && (
-        <div ref={timeRef} className="scroll-mt-24">
-          <p className="text-[11px] tracking-[0.28em] text-[#a8824a] uppercase mb-3 text-center">
-            {t('menuBuilder.booking.scheduler.pickTime')}
-          </p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {(byDate.get(selectedDate) ?? []).map((s) => (
-              <button
-                key={s.startISO}
-                onClick={() => setSelected(s)}
-                className={`border-[1.5px] px-4 py-2 text-sm tabular-nums transition-colors ${
-                  selected?.startISO === s.startISO
-                    ? 'border-[#C19A5B] bg-[#C19A5B]/[0.08] text-[#1f1f1f] font-medium'
-                    : 'border-[#e0d3b8] bg-white/50 text-[#4a443b] hover:border-[#cdb589]'
-                }`}
-              >
-                {s.time}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Contact + confirm */}
-      {selected && (
-        <div ref={contactRef} className="max-w-md mx-auto space-y-3 pt-2 scroll-mt-24">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t('menuBuilder.booking.form.name')}
-            className="w-full border-[1.5px] border-[#e0d3b8] bg-white/60 px-4 py-3 text-sm outline-none focus:border-[#C19A5B] rounded-[2px]"
-          />
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t('menuBuilder.booking.form.email')}
-            className="w-full border-[1.5px] border-[#e0d3b8] bg-white/60 px-4 py-3 text-sm outline-none focus:border-[#C19A5B] rounded-[2px]"
-          />
-          <input
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder={t('menuBuilder.booking.form.phone')}
-            className="w-full border-[1.5px] border-[#e0d3b8] bg-white/60 px-4 py-3 text-sm outline-none focus:border-[#C19A5B] rounded-[2px]"
-          />
-          {status === 'error' && (
-            <p className="text-xs text-[#b4493f]">{t('menuBuilder.booking.scheduler.error')}</p>
-          )}
-          <button
-            onClick={submit}
-            disabled={!name || !email || status === 'submitting'}
-            className="w-full min-h-[52px] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[#1f1f1f] text-sm uppercase tracking-[0.2em] font-medium rounded-[3px] disabled:opacity-50 transition-opacity"
-          >
-            {status === 'submitting'
-              ? t('menuBuilder.booking.form.submitting')
-              : t('menuBuilder.booking.scheduler.confirm')}
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }

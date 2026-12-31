@@ -11,7 +11,6 @@ import Image from 'next/image';
 import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { getLenis } from '@/lib/lenis';
-import { useFlowMobile } from './flow/FlowKit';
 
 interface DecorationGalleryProps {
   title: string;
@@ -27,7 +26,6 @@ const SWIPE_VELOCITY = 400;
 
 export default function DecorationGallery({ title, priceLabel, images, isChosen, onChoose, onClose }: DecorationGalleryProps) {
   const { t } = useLanguage();
-  const mobile = useFlowMobile();
   const reduceMotion = useReducedMotion();
   const [[index, dir], setView] = useState<[number, number]>([0, 0]);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -130,16 +128,12 @@ export default function DecorationGallery({ title, priceLabel, images, isChosen,
         <div className="min-w-0 flex-1">
           {/* inline colour: the global h1–h6 rule would otherwise paint it dark */}
           <h2 className={
-              mobile
-                ? 'font-serif text-[21px] leading-snug'
-                : 'truncate font-serif font-light uppercase tracking-[0.14em] text-lg sm:text-2xl'
+              'font-serif text-[21px] leading-snug'
             } style={{ color: '#fff' }}>
             {title}
           </h2>
           <p className={
-              mobile
-                ? 'mt-0.5 text-[15px] leading-snug text-white/75'
-                : 'mt-0.5 text-[11px] uppercase tracking-[0.22em] text-white/60'
+              'mt-0.5 text-[15px] leading-snug text-white/75'
             }>
             {priceLabel}
             {many && <span aria-live="polite"> · {counter}</span>}
@@ -151,9 +145,7 @@ export default function DecorationGallery({ title, priceLabel, images, isChosen,
           onClick={onClose}
           aria-label={t('menuBuilder.decoration.galleryClose')}
           className={
-              mobile
-                ? 'flex h-12 w-12 shrink-0 items-center justify-center rounded-[4px] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
-                : 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 text-white/90 transition-colors hover:border-[#C19A5B] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
+              'flex h-12 w-12 shrink-0 items-center justify-center rounded-[4px] text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
             }
         >
           <X className="h-5 w-5" />
@@ -197,9 +189,7 @@ export default function DecorationGallery({ title, priceLabel, images, isChosen,
               onClick={() => go(-1)}
               aria-label={t('menuBuilder.decoration.galleryPrev')}
               className={
-              mobile
-                ? 'left-2 absolute top-1/2 -translate-y-1/2 z-10 flex h-12 w-12 items-center justify-center rounded-[4px] bg-[#33231c]/80 text-[#f0d6a6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
-                : 'absolute left-2 sm:left-5 top-1/2 -translate-y-1/2 z-10 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/45 border border-white/15 text-white transition-colors hover:bg-[#9E7F57] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
+              'left-2 absolute top-1/2 -translate-y-1/2 z-10 flex h-12 w-12 items-center justify-center rounded-[4px] bg-[#33231c]/80 text-[#f0d6a6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
             }
             >
               <ChevronLeft className="h-6 w-6" />
@@ -209,9 +199,7 @@ export default function DecorationGallery({ title, priceLabel, images, isChosen,
               onClick={() => go(1)}
               aria-label={t('menuBuilder.decoration.galleryNext')}
               className={
-              mobile
-                ? 'right-2 absolute top-1/2 -translate-y-1/2 z-10 flex h-12 w-12 items-center justify-center rounded-[4px] bg-[#33231c]/80 text-[#f0d6a6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
-                : 'absolute right-2 sm:right-5 top-1/2 -translate-y-1/2 z-10 flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-black/45 border border-white/15 text-white transition-colors hover:bg-[#9E7F57] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
+              'right-2 absolute top-1/2 -translate-y-1/2 z-10 flex h-12 w-12 items-center justify-center rounded-[4px] bg-[#33231c]/80 text-[#f0d6a6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#C19A5B]'
             }
             >
               <ChevronRight className="h-6 w-6" />
@@ -233,7 +221,7 @@ export default function DecorationGallery({ title, priceLabel, images, isChosen,
                 aria-current={i === index}
                 className={`relative h-14 w-20 sm:h-16 sm:w-24 shrink-0 overflow-hidden transition-[opacity,box-shadow] duration-200 ${
                   i === index ? 'opacity-100 ring-2 ring-[#C19A5B]' : 'opacity-55 hover:opacity-90'
-                }${mobile ? ' rounded-[3px] ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#C19A5B]' : ''}`}
+                }${' rounded-[3px] ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#C19A5B]'}`}
               >
                 <Image src={src} alt="" fill className="object-cover" sizes="96px" />
               </button>
@@ -245,20 +233,14 @@ export default function DecorationGallery({ title, priceLabel, images, isChosen,
             type="button"
             onClick={onChoose}
             className={
-              mobile
-                ? `relative inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[4px] px-6 py-3 text-[16px] font-medium leading-snug transition-transform active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C19A5B] ${
+              `relative inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[4px] px-6 py-3 text-[16px] font-medium leading-snug transition-transform active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C19A5B] ${
                     isChosen
                       ? 'border border-[#c9b58f] bg-[#33231c] text-[#f0d6a6]'
                       : 'bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[#1f1f1f]'
                   }`
-                : `inline-flex w-full sm:w-auto sm:min-w-[300px] items-center justify-center gap-2 px-8 py-3.5 text-[11px] uppercase tracking-[0.24em] transition-colors ${
-                    isChosen
-                      ? 'border border-[#C19A5B] bg-[#C19A5B]/15 text-[#E2C28C]'
-                      : 'bg-[#9E7F57] text-white hover:bg-[#8B6E49]'
-                  }`
             }
           >
-            {mobile && !isChosen && (
+            {!isChosen && (
               <span aria-hidden="true" className="pointer-events-none absolute inset-[5px] rounded-[2px] border border-white/40" />
             )}
             {isChosen && <Check className="h-3.5 w-3.5" strokeWidth={3} />}

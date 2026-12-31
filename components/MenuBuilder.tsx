@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef, Fragment, type ReactNode } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig, animate, useMotionValue, useTransform, useAnimationControls } from 'framer-motion';
 import dynamic from 'next/dynamic';
-import { X, Soup, Snowflake, ArrowRight, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import Image from 'next/image';
 import { menuItems, MenuItem, MenuCategory, MenuSubCategory } from '@/data/menuData';
 import {
@@ -33,9 +33,10 @@ import DatePickerSelector from './DatePickerSelector';
 import EventTimeSelector from './EventTimeSelector';
 import { useLanguage } from './LanguageProvider';
 import { getTranslatedMenuItem, fillPriceText, formatPriceText } from '@/utils/translations';
-import { StarSeal as DecorStar, DiamondDivider, StepTitle, RollingNumber } from './MenuDecor';
-import { smoothScrollTo, getLenis } from '@/lib/lenis';
-import { FlowHero, FlowMark, FlowMobileProvider, FLOW_EVENT_IMAGES, flow as flowUi } from './flow/FlowKit';
+import { StarSeal as DecorStar, DiamondDivider, RollingNumber } from './MenuDecor';
+import { getLenis } from '@/lib/lenis';
+import { decorationImages } from '@/lib/decoration';
+import { FlowHero, FlowMark, FLOW_EVENT_IMAGES, flow as flowUi } from './flow/FlowKit';
 
 // Only the final review step needs the booking/payment UI — keep it out of the
 // initial bundle.
@@ -71,11 +72,10 @@ const DEFAULT_FOOD_TIME = '21:00';
 const DEFAULT_EVENT_END = '01:00';
 
 // Same gold as the header's Offerte CTA.
-const GOLD = '#9E7F57';
-const GOLD_DEEP = '#8B6E49';
 
-const NEXT_LABEL = { nl: 'Volgende', en: 'Next', fr: 'Suivant' } as const;
 
+const OF_LABEL = { nl: 'van', en: 'of', fr: 'sur' } as const;
+const BOOK_LABEL = { nl: 'Reserveren', en: 'Book', fr: 'Réserver' } as const;
 const EDIT_LABEL = { nl: 'Wijzig', en: 'Edit', fr: 'Modifier' } as const;
 
 // One easing for the whole flow: a quick start that settles softly.
@@ -275,41 +275,27 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
   const transportFee = locationUnknown || !selectedLocation ? 0 : getTransportCost(selectedLocation, prices);
 
-  // Mobile full-screen focused flow
-  const [isDesktop, setIsDesktop] = useState(true);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  // The step views are only ever mounted once: inline on desktop, or in the
-  // full-screen flow below 1024px, which has its own look (see flow/FlowKit).
-  const mobileFlow = !isDesktop;
-  const stepPad = mobileFlow ? '' : 'py-2 sm:py-6';
+  // The full-screen flow, at every screen size
+  const [flowOpen, setFlowOpen] = useState(false);
+  const [mounted, setMounted] = useState(false); // the portal needs document
+  useEffect(() => setMounted(true), []);
   // Photo header scrolled away: the flow's top bar turns solid.
   const [barSolid, setBarSolid] = useState(false);
   // Step opened with "Wijzig" from the review; finishing it returns there.
   const [editStep, setEditStep] = useState<FlowStep | null>(null);
   const returnToReviewRef = useRef(false);
-  const mobileScrollRef = useRef<HTMLDivElement>(null);
-  const tabsRef = useRef<HTMLDivElement>(null);
+  const flowScrollRef = useRef<HTMLDivElement>(null);
+  const bookingRef = useRef<HTMLDivElement>(null);
   // Latest-value refs so stable callbacks/listeners avoid stale closures.
   const advanceStepRef = useRef<() => void>(() => {});
   const currentStepRef = useRef<FlowStep>(1);
 
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const update = () => {
-      setIsDesktop(mq.matches);
-      if (mq.matches) setMobileOpen(false);
-    };
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, []);
-
-  // Fully lock the page while the mobile flow is open. body{overflow:hidden}
+  // Fully lock the page while the flow is open. body{overflow:hidden}
   // alone does NOT stop iOS touch-scroll, so we pin the body with position:fixed
   // (the gold-standard mobile lock), pause Lenis smooth-scroll, and flag the body
   // so the floating scroll-to-top hides. Scroll position is restored on close.
   useEffect(() => {
-    if (!mobileOpen) return;
+    if (!flowOpen) return;
     const scrollY = window.scrollY;
     const body = document.body;
     const prev = {
@@ -326,14 +312,14 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     const background = document.querySelectorAll<HTMLElement>('main, footer, body > nav');
     const onKey = (event: KeyboardEvent) => {
       // A collection viewer has its own Escape handler and lives in a separate portal.
-      const flow = mobileScrollRef.current?.parentElement;
+      const flow = flowScrollRef.current?.parentElement;
       if (event.key === 'Escape' && !event.defaultPrevented && (event.target === document.body || flow?.contains(event.target as Node))) {
-        setMobileOpen(false);
+        setFlowOpen(false);
       }
     };
     document.addEventListener('keydown', onKey);
     background.forEach(el => { el.inert = true; });
-    mobileScrollRef.current?.focus({ preventScroll: true });
+    flowScrollRef.current?.focus({ preventScroll: true });
     body.classList.add('menu-flow-open');
     body.style.position = 'fixed';
     body.style.top = `-${scrollY}px`;
@@ -355,7 +341,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       window.scrollTo({ top: scrollY, behavior: 'instant' });
       lenis?.start();
     };
-  }, [mobileOpen]);
+  }, [flowOpen]);
 
   // Sub-categories available per top-level category.
   const subCategoryMap: Record<MenuCategory, MenuSubCategory[]> = {
@@ -384,14 +370,6 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     { step: 12, kind: 'time' },
     { step: 13, kind: 'review' },
   ];
-  useEffect(() => {
-    const rail = tabsRef.current;
-    const tab = rail?.querySelector<HTMLElement>('[data-active]');
-    if (!rail || !tab) return;
-    const target = tab.offsetLeft - (rail.clientWidth - tab.offsetWidth) / 2;
-    rail.scrollTo({ left: Math.max(0, target), behavior: 'smooth' });
-  }, [currentStep]);
-
   // Direction of the last step change (derived during render), so steps slide
   // in from the right going forward and from the left going back.
   const [stepNav, setStepNav] = useState({ step: currentStep, dir: 1 });
@@ -477,7 +455,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     }
     setPaidReturn(true);
     setCurrentStep(REVIEW_STEP);
-    if (!window.matchMedia('(min-width: 1024px)').matches) setMobileOpen(true);
+    setFlowOpen(true);
     // Resolve the payment id: the return URL (?pid=) is most reliable, then the
     // sessionStorage stash, then the server-side cookie fallback.
     let pid = new URLSearchParams(window.location.search).get('pid') || '';
@@ -939,21 +917,10 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const scrollToBuilder = useCallback(() => {
     // Wait for the new step to commit, then re-anchor.
     requestAnimationFrame(() => {
-      // On mobile the flow scrolls its own container.
-      if (mobileScrollRef.current) {
-        mobileScrollRef.current.scrollTo({ top: 0, behavior: 'instant' });
+      if (flowScrollRef.current) {
+        flowScrollRef.current.scrollTo({ top: 0, behavior: 'instant' });
         setBarSolid(false);
-        return;
       }
-      // On desktop, anchor on the step tabs just under the fixed header — but
-      // leave the page alone when they're already comfortably in view, so short
-      // steps don't cause a pointless scroll.
-      const rail = tabsRef.current ?? document.getElementById('menu-builder');
-      if (!rail) return;
-      const headerOffset = 140;
-      const top = rail.getBoundingClientRect().top;
-      if (top >= headerOffset - 8 && top <= window.innerHeight * 0.35) return;
-      smoothScrollTo(rail, { offset: -headerOffset, duration: 0.9 });
     });
   }, []);
 
@@ -993,9 +960,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // `action` replaces the step advance (e.g. switching to the men's menu).
   const scheduleAdvance = useCallback((stillValid: () => boolean = () => true, action?: () => void) => {
     const from = currentStepRef.current;
-    const inOverlay = !!mobileScrollRef.current;
+    const inOverlay = !!flowScrollRef.current;
     window.setTimeout(() => {
-      if (inOverlay && !mobileOpenRef.current) return;
+      if (inOverlay && !flowOpenRef.current) return;
       if (currentStepRef.current === from && stillValid()) (action ?? advanceStepRef.current)();
     }, AUTO_ADVANCE_MS);
   }, []);
@@ -1008,19 +975,19 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     currentStepRef.current = currentStep;
   }, [currentStep]);
 
-  // Browser Back steps the builder backward instead of leaving the site — on
-  // desktop (inline) and mobile (full-screen) alike. We arm one guard history
-  // entry once the builder is "engaged" (past step 1, or the mobile flow open)
+  // Browser Back steps the builder backward instead of leaving the site — at every
+  // screen size. We arm one guard history
+  // entry once the builder is "engaged" (the flow is open)
   // and re-arm it after each step-back; at step 1, Back leaves / closes the flow.
   const guardArmedRef = useRef(false);
-  const mobileOpenRef = useRef(false);
+  const flowOpenRef = useRef(false);
   useEffect(() => {
-    mobileOpenRef.current = mobileOpen;
-  }, [mobileOpen]);
+    flowOpenRef.current = flowOpen;
+  }, [flowOpen]);
 
   useEffect(() => {
     const onPop = () => {
-      if (!mobileOpenRef.current && window.matchMedia('(max-width: 1023px)').matches) {
+      if (!flowOpenRef.current) {
         guardArmedRef.current = false;
         return;
       }
@@ -1030,7 +997,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         history.pushState({ lilaGuard: true }, ''); // re-arm
       } else {
         guardArmedRef.current = false;
-        if (mobileOpenRef.current) setMobileOpen(false);
+        if (flowOpenRef.current) setFlowOpen(false);
       }
     };
     window.addEventListener('popstate', onPop);
@@ -1038,12 +1005,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   }, [scrollToBuilder]);
 
   useEffect(() => {
-    const engaged = mobileOpen || (isDesktop && currentStep > 1);
-    if (engaged && !guardArmedRef.current) {
+    if (flowOpen && !guardArmedRef.current) {
       history.pushState({ lilaGuard: true }, '');
       guardArmedRef.current = true;
     }
-  }, [mobileOpen, currentStep, isDesktop]);
+  }, [flowOpen]);
 
   // Picking an event type or a date moves the flow forward automatically (the
   // short delay lets the selection state register). Users can always step back.
@@ -1219,8 +1185,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     const active = groups.find((x) => x.g === activeGroup) ?? groups[0];
     const other = groups.find((x) => x.g !== activeGroup) ?? groups[1];
     const groupWord = t(`menuBuilder.guestCount.${active.g === 'women' ? 'womenWord' : 'menWord'}`);
-    if (mobileFlow) {
-      return (
+    return (
         <div>
           <div role="tablist" aria-label={ariaLabel} className="grid grid-cols-2">
             {groups.map(({ g, label, count }) => {
@@ -1256,81 +1221,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           </div>
         </div>
       );
-    }
-    return (
-      <div className="flex flex-col items-center gap-3 pt-2">
-        <div
-          role="tablist"
-          aria-label={ariaLabel}
-          className="grid w-full max-w-[440px] grid-cols-2 gap-1 border border-[#dcc8a4] bg-white/50 p-1"
-        >
-          {groups.map(({ g, label, count, color }) => {
-            const isActive = g === activeGroup;
-            const b = badge(g);
-            return (
-              <button
-                key={g}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveGroup(g)}
-                className={`relative flex min-h-[46px] items-center justify-center gap-2 px-2 sm:px-3 text-[11px] uppercase tracking-[0.18em] sm:tracking-[0.22em] transition-colors duration-300 ${
-                  isActive ? 'text-white' : 'text-[#6c655b] hover:text-[#1f1f1f]'
-                }`}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="menu-group-fill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 bg-[#9E7F57] shadow-[0_8px_20px_-10px_rgba(110,80,40,0.8)]"
-                  />
-                )}
-                <span className="relative h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
-                <span className="relative">{label}</span>
-                <span className={`relative font-serif text-[14px] normal-case tracking-normal ${isActive ? 'text-white/80' : 'text-[#a8824a]'}`}>
-                  {count}
-                </span>
-                <span
-                  className={`relative ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] tracking-normal tabular-nums ${
-                    isActive ? 'bg-white/20 text-white' : b.filled ? 'bg-[#C19A5B]/15 text-[#8a6a45]' : 'border border-[#dcc8a4] text-[#a89e8d]'
-                  }`}
-                >
-                  {b.text}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[12px] font-light text-[#6c655b]">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.span
-              key={active.g}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.2 }}
-            >
-              {t('menuBuilder.split.choosingFor')
-                .replace('{group}', groupWord)
-                .replace('{count}', String(active.count))}
-            </motion.span>
-          </AnimatePresence>
-          {canCopy && (
-            <button
-              type="button"
-              onClick={onCopy}
-              className="inline-flex min-h-[32px] items-center gap-1.5 text-[11px] uppercase tracking-[0.18em] text-[#a8824a] underline decoration-[#C19A5B]/40 underline-offset-4 transition-colors hover:text-[#1f1f1f] hover:decoration-[#C19A5B]"
-            >
-              <Copy className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
-              {t(other.g === 'women' ? 'menuBuilder.split.copyFromWomen' : 'menuBuilder.split.copyFromMen')}
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  };
+};
 
-  // ---- Mobile flow: photo header --------------------------------------------
+  // ---- Photo header --------------------------------------------
   // The header states the current answer, and falls back to the question.
   const eventName = selectedEventType ? t(`menuBuilder.eventType.types.${selectedEventType}.name`) : '';
   const dateLong = (opts: Intl.DateTimeFormatOptions) =>
@@ -1338,7 +1231,14 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const venueText = locationUnknown ? t('menuBuilder.location.unknownShort') : selectedLocation?.label ?? '';
   const capitalise = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
   const eventImage = FLOW_EVENT_IMAGES[selectedEventType ?? 'wedding'];
-  const mobileHero = ((): Parameters<typeof FlowHero>[0] => {
+  const isDishStep = currentDef.kind === 'menu';
+  const isPaid = paidReturn && paidInfo?.status === 'paid';
+  // The appetizer cards put text beside the photo, so they need more width
+  // before two fit next to each other.
+  const dishGrid = `-mx-1 grid grid-cols-1 gap-4 sm:mx-0 sm:gap-6 lg:[overflow-wrap:normal] ${
+    currentDef.category === 'appetizer' ? 'lg:max-w-[620px] min-[1360px]:max-w-none min-[1360px]:grid-cols-2' : 'lg:grid-cols-2'
+  }`;
+  const { image: heroImage, images: heroImages, ...hero } = ((): Omit<Parameters<typeof FlowHero>[0], 'images' | 'lang'> & { image: string; images?: string[] } => {
     const question = (key: string) => ({
       title: t(`menuBuilder.${key}.title`),
       subtitle: t(`menuBuilder.${key}.subtitle`),
@@ -1399,7 +1299,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       case 'decor': {
         const chosen = isMenActive ? decorationMen : decoration;
         return {
-          image: chosen ? `/images/decorations/${chosen}.jpg` : '/gallery/g-05.jpg',
+          image: '/gallery/g-05.jpg',
+          images: chosen ? decorationImages(chosen) : undefined,
           ...(chosen
             ? { title: t(`menuBuilder.decoration.collections.${chosen}.name`), subtitle: t('menuBuilder.decoration.subtitle') }
             : question('decoration')),
@@ -1423,8 +1324,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     }
   })();
 
-  // ---- Mobile flow: warm or cold starter --------------------------------------
-  const renderMobileStarterTemp = () => (
+  // ---- warm or cold starter --------------------------------------
+  const renderStarterTemp = () => (
     <motion.div key="step-startertemp" {...stepMotion}>
       {splitOn &&
         renderGroupSwitch({
@@ -1435,6 +1336,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           canCopy: (isMenActive ? starterTemp : starterTempMen) != null && starterTemp !== starterTempMen,
           onCopy: copyStarterTempFromOther,
         })}
+      <div className="lg:grid lg:grid-cols-2 lg:gap-7">
       {([
         { temp: 'hot' as StarterTemp, image: '/images/dishes/lila-hermitage-kippastilla.jpg' },
         { temp: 'cold' as StarterTemp, image: '/images/dishes/lila-luxe-saladismo.jpg' },
@@ -1447,10 +1349,10 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
             type="button"
             aria-pressed={on}
             onClick={() => handleStarterTempSelect(temp)}
-            className={`flex w-full items-center gap-4 py-4 text-left ${flowUi.row} ${flowUi.focus}`}
+            className={`flex w-full items-center gap-4 py-4 text-left lg:grid lg:grid-cols-[1fr_auto] lg:content-start lg:items-start lg:gap-y-5 lg:border-0 lg:hover:opacity-90 ${flowUi.row} ${flowUi.focus}`}
           >
-            <span className="relative h-[116px] w-[104px] shrink-0 overflow-hidden rounded-[3px] bg-[#33231c]">
-              <Image src={image} alt="" fill sizes="128px" className="object-cover" />
+            <span className="relative h-[116px] w-[104px] shrink-0 overflow-hidden rounded-[3px] bg-[#33231c] lg:col-span-2 lg:h-[min(400px,44vh)] lg:w-full">
+              <Image src={image} alt="" fill sizes="(min-width: 1024px) 30vw, 128px" className="object-cover" />
             </span>
             <span className="min-w-0 flex-1">
               <span className={`block ${flowUi.heading}`}>{t(`menuBuilder.starterTemp.${temp}.name`)}</span>
@@ -1461,11 +1363,12 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           </button>
         );
       })}
+      </div>
     </motion.div>
   );
 
-  // ---- Mobile flow: review ------------------------------------------------------
-  const renderMobileReview = () => {
+  // ---- review ------------------------------------------------------
+  const renderReview = () => {
     const stepOf = (kind: StepKind) => STEP_DEFS.find((d) => d.kind === kind)!.step;
     const dishPrice = (item: MenuItem) =>
       item.included
@@ -1479,8 +1382,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           { key: 'men', label: `${t('menuBuilder.split.men')} (${menCount})`, items: [...pricedMenItems].sort(byCourse) },
         ]
       : [{ key: 'all', label: '', items: [...pricedSelectedItems].sort(byCourse) }];
-    const row = (label: string, step: FlowStep, body: ReactNode, comeBack = true) => (
-      <div className={`py-4 ${flowUi.row}`}>
+    const row = (label: string, step: FlowStep, body: ReactNode, comeBack = true, wide = false) => (
+      <div className={`py-4 ${flowUi.row} ${wide ? 'lg:col-span-2' : ''}`}>
         <div className="flex items-start justify-between gap-4">
           <p className={flowUi.meta}>{label}</p>
           <button
@@ -1496,7 +1399,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       </div>
     );
     return (
-      <div>
+      <div className="lg:grid lg:grid-cols-2 lg:gap-x-11">
         {row(t('menuBuilder.review.eventLabel'), stepOf('event'), eventName)}
         {row(
           t('menuBuilder.review.eventDateLabel'),
@@ -1526,9 +1429,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         {row(
           t('menuBuilder.review.menuSelectionLabel'),
           stepOf('menu'),
-          <div className="space-y-4 pt-1">
+          <div className={`space-y-4 pt-1 ${splitOn ? 'lg:grid lg:grid-cols-2 lg:gap-x-11 lg:space-y-0' : ''}`}>
             {menus.map((m) => (
-              <div key={m.key} className="space-y-2">
+              <div key={m.key} className={`space-y-2 ${splitOn ? '' : 'lg:grid lg:grid-cols-2 lg:gap-x-11 lg:gap-y-2 lg:space-y-0'}`}>
                 {m.label && <p className="text-[15px] text-[#7d5f31]">{m.label}</p>}
                 {m.items.map((item) => (
                   <div key={item.id} className="flex items-baseline justify-between gap-4">
@@ -1539,7 +1442,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               </div>
             ))}
           </div>,
-          false
+          false,
+          true
         )}
         {row(
           t('menuBuilder.review.serviceLabel'),
@@ -1556,125 +1460,40 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           decorationLines.length ? decorationLines.map((line) => <p key={line}>{line}</p>) : t('menuBuilder.decoration.noneSelected')
         )}
         {timesSummary &&
-          row(t('menuBuilder.eventTime.title'), stepOf('time'), timesSummary.split(' · ').map((part) => <p key={part}>{part}</p>))}
+          row(t('menuBuilder.eventTime.title'), stepOf('time'), timesSummary.split(' · ').map((part) => <p key={part}>{part}</p>), true, true)}
 
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 pt-6">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 pt-6 lg:col-span-2 lg:pt-8">
           <p className="text-[17px] text-[#1f1f1f]">{t('menuBuilder.review.estimatedTotal')}</p>
-          <p className="font-serif text-[36px] leading-none text-[#1f1f1f]">{totalPrice != null ? `€${totalPrice.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '…'}</p>
+          <p className="font-serif text-[36px] leading-none lg:text-[52px] text-[#1f1f1f]">{totalPrice != null ? `€${totalPrice.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '…'}</p>
         </div>
-        <p className={`mt-3 ${flowUi.meta}`}>{fillPriceText(t('menuBuilder.review.priceDisclaimer'), lang, prices)}</p>
+        <p className={`mt-3 lg:col-span-2 ${flowUi.meta}`}>{fillPriceText(t('menuBuilder.review.priceDisclaimer'), lang, prices)}</p>
       </div>
     );
   };
 
-  // ---- Step content (shared by desktop inline layout and mobile flow) -------
+  // ---- Step content -------
   const renderStepContent = () => (
     <>
       {/* Step 1: Event Type Selection */}
       {currentStep === 1 && (
         <motion.div key="step-1" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <EventTypeSelector selectedEventType={selectedEventType} onEventTypeChange={handleEventTypeSelect} />
           </div>
         </motion.div>
       )}
 
       {/* Step: Starter temperature — warm of koud */}
-      {currentDef.kind === 'starterTemp' && mobileFlow && renderMobileStarterTemp()}
-      {currentDef.kind === 'starterTemp' && !mobileFlow && (
-        <motion.div key="step-startertemp" {...stepMotion}>
-          <div className="space-y-8 sm:space-y-12 py-2 sm:py-6">
-            <div className="text-center">
-              <StepTitle>{t('menuBuilder.starterTemp.title')}</StepTitle>
-              <p className="mt-4 font-display text-[11px] sm:text-[13px] uppercase tracking-[0.28em] text-[#3d3630]">
-                {t('menuBuilder.starterTemp.subtitle')}
-              </p>
-              {splitOn && (
-                <div className="mt-6">
-                  {renderGroupSwitch({
-                    badge: (g) => {
-                      const temp = g === 'men' ? starterTempMen : starterTemp;
-                      return { text: temp ? t(`menuBuilder.starterTemp.${temp}.name`) : '–', filled: temp != null };
-                    },
-                    canCopy: (isMenActive ? starterTemp : starterTempMen) != null && starterTemp !== starterTempMen,
-                    onCopy: copyStarterTempFromOther,
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 max-w-5xl mx-auto">
-              {([
-                { temp: 'hot' as StarterTemp, Icon: Soup, image: '/images/dishes/lila-hermitage-kippastilla.jpg' },
-                { temp: 'cold' as StarterTemp, Icon: Snowflake, image: '/images/dishes/lila-luxe-saladismo.jpg' },
-              ]).map(({ temp, Icon, image }) => {
-                const isSelected = activeStarterTemp === temp;
-                return (
-                  <motion.button
-                    key={temp}
-                    type="button"
-                    whileHover={{ y: -4 }}
-                    whileTap={{ scale: 0.995 }}
-                    onClick={() => handleStarterTempSelect(temp)}
-                    className={`group relative overflow-hidden bg-gradient-to-br from-[#fdfbf7] to-[#f6f1e8] text-left transition-[box-shadow,border-color] duration-500 ${
-                      isSelected
-                        ? 'border border-[#C19A5B] shadow-[0_22px_56px_-22px_rgba(120,90,40,0.5)]'
-                        : 'border border-[#e7ddcb] shadow-[0_10px_30px_-18px_rgba(60,45,25,0.28)] hover:border-[#d6c39d] hover:shadow-[0_24px_58px_-24px_rgba(80,60,30,0.38)]'
-                    }`}
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-[44%_1fr] sm:min-h-[320px]">
-                      {/* Dish photo (warm = soup, cold = salad) */}
-                      <div className="relative h-48 sm:h-full overflow-hidden bg-[#1a1a1a]">
-                        <Image
-                          src={image}
-                          alt=""
-                          aria-hidden="true"
-                          fill
-                          className="object-cover transition-transform duration-[1300ms] ease-out group-hover:scale-[1.05]"
-                          sizes="(max-width: 1024px) 100vw, 24vw"
-                          quality={82}
-                        />
-                      </div>
-
-                      {/* Content panel */}
-                      <div className="relative flex flex-col items-center justify-center text-center gap-3.5 p-6 sm:p-8">
-                        {splitOn && (isMenActive ? starterTemp : starterTempMen) === temp && (
-                          <span className="absolute top-4 right-4 inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.2em] text-[#8a8275]">
-                            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: otherHint.color }} aria-hidden="true" />
-                            {otherHint.label}
-                          </span>
-                        )}
-                        <span className={`flex items-center justify-center w-16 h-16 rounded-full transition-colors ${isSelected ? 'bg-[#C19A5B] text-white' : 'bg-[#f0e7d4] text-[#a8824a] group-hover:text-[#1f1f1f]'}`}>
-                          <Icon className="w-7 h-7" strokeWidth={1.75} />
-                        </span>
-                        <h4 className="text-2xl font-serif font-light tracking-[0.1em] text-[#1f1f1f] uppercase">
-                          {t(`menuBuilder.starterTemp.${temp}.name`)}
-                        </h4>
-                        <span className={`h-px bg-gradient-to-r from-transparent via-[#C19A5B] to-transparent transition-all duration-500 ${isSelected ? 'w-16' : 'w-10 group-hover:w-16'}`} />
-                        <p className="text-[13px] text-[#6c655b] leading-relaxed font-light max-w-[17rem]">
-                          {t(`menuBuilder.starterTemp.${temp}.description`)}
-                        </p>
-                        <span className={`mt-2 inline-flex items-center justify-between gap-10 min-w-[190px] px-6 py-3 text-[11px] uppercase tracking-[0.24em] border transition-colors ${isSelected ? 'border-[#C19A5B] bg-[#C19A5B] text-[#1f1f1f]' : 'border-[#d6c39d] text-[#a8824a] group-hover:border-[#C19A5B] group-hover:text-[#1f1f1f]'}`}>
-                          {t('menuBuilder.starterTemp.choose')}
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
-                      </div>
-                    </div>
-                  </motion.button>
-                );
-              })}
-            </div>
-          </div>
-        </motion.div>
-      )}
+      {currentDef.kind === 'starterTemp' && renderStarterTemp()}
+      
 
       {/* Course steps: Hapjes / Voorgerechten / Hoofdgerechten / Desserts */}
       {currentDef.kind === 'menu' && activeMenuCategory && (
         <motion.div key={`menu-${activeMenuCategory}`} {...stepMotion}>
           <div>
             {/* Course title */}
-            <div className={mobileFlow ? 'mb-5 space-y-3 empty:hidden' : 'text-center space-y-4 mb-8 sm:mb-10'}>
-              {!mobileFlow && <StepTitle>{t(`menuBuilder.categories.${activeMenuCategory}`)}</StepTitle>}
+            <div className={'mb-5 space-y-3 empty:hidden'}>
+              
               {splitOn &&
                 (() => {
                   const cat = activeMenuCategory;
@@ -1692,7 +1511,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     onCopy: copyFromOtherGroup,
                   });
                 })()}
-              {activeMenuCategory === 'appetizer' && mobileFlow && (
+              {activeMenuCategory === 'appetizer' && (
                 <div className="flex items-center justify-between gap-4">
                   <p className={`first-letter:uppercase ${flowUi.meta}`}>{t('menuBuilder.hapjes.included')}</p>
                   <p className="shrink-0 text-[15px] text-[#7d5f31]" aria-live="polite">
@@ -1700,46 +1519,13 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   </p>
                 </div>
               )}
-              {activeMenuCategory === 'appetizer' && !mobileFlow && (
-                <div className="flex flex-col items-center gap-2.5 pt-1">
-                  <p className="text-sm text-[#6c655b] font-light">
-                    <span className="text-[#1f1f1f]">{t('menuBuilder.hapjes.choose')}</span>
-                    {' — '}
-                    <span className="text-[#a8824a]">{t('menuBuilder.hapjes.included')}</span>
-                  </p>
-                  <span className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-[3px] border border-[#C19A5B]/40 bg-[#C19A5B]/[0.07] text-[11px] uppercase tracking-[0.22em] text-[#a8824a]">
-                    {/* one dot per included hapje, filling as they're picked */}
-                    <span className="flex gap-1">
-                      {Array.from({ length: APPETIZER_MAX }).map((_, i) => (
-                        <span key={i} className="relative w-1.5 h-1.5 rounded-full border border-[#C19A5B]/60">
-                          <motion.span
-                            initial={false}
-                            animate={{ scale: i < appetizerCount ? 1 : 0 }}
-                            transition={{ type: 'spring', stiffness: 600, damping: 22 }}
-                            className="absolute -inset-px rounded-full bg-[#9E7F57]"
-                          />
-                        </span>
-                      ))}
-                    </span>
-                    {(() => {
-                      const [before, after] = t('menuBuilder.hapjes.counter').split('{count}');
-                      return (
-                        <span className="inline-flex items-baseline">
-                          {before}
-                          <RollingNumber value={appetizerCount} />
-                          {after}
-                        </span>
-                      );
-                    })()}
-                  </span>
-                </div>
-              )}
+              
             </div>
 
             {/* Sub-Category Selector (hidden when there's only one option) */}
-            {activeSubCategories.length > 1 && mobileFlow && (
-              <div className="-mx-5 mb-5 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-[#e2d6c0] scrollbar-hide">
-                <div className="flex w-max min-w-full gap-6 px-5">
+            {activeSubCategories.length > 1 && (
+              <div className="-mx-5 mb-5 lg:mx-0 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-[#e2d6c0] scrollbar-hide">
+                <div className="flex w-max min-w-full gap-6 px-5 lg:gap-9 lg:px-0">
                   {activeSubCategories.map((sub) => {
                     const on = selectedSubCategory === sub;
                     return (
@@ -1759,43 +1545,15 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                 </div>
               </div>
             )}
-            {activeSubCategories.length > 1 && !mobileFlow && (
-              <div className="mb-8 sm:mb-12">
-                <div className="overflow-x-auto scrollbar-hide -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible">
-                  <div className="flex sm:justify-center gap-2 sm:gap-4 min-w-max sm:min-w-0">
-                    {activeSubCategories.map((sub) => (
-                      <button
-                        key={sub}
-                        onClick={() => setSelectedSubCategory(selectedSubCategory === sub ? null : sub)}
-                        className={`relative min-h-[40px] px-5 sm:px-5 py-2 text-[11px] uppercase tracking-[0.22em] whitespace-nowrap border transition-[color,border-color,transform] duration-300 active:scale-[0.97] ${
-                          selectedSubCategory === sub
-                            ? 'border-[#9E7F57] text-white'
-                            : 'border-[#dcc8a4] bg-white/40 text-[#6c655b] hover:border-[#C19A5B] hover:text-[#1f1f1f]'
-                        }`}
-                      >
-                        {/* the gold fill slides between filters */}
-                        {selectedSubCategory === sub && (
-                          <motion.span
-                            layoutId="menu-subcategory-fill"
-                            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                            className="absolute -inset-px bg-[#9E7F57] shadow-[0_8px_20px_-10px_rgba(110,80,40,0.8)]"
-                          />
-                        )}
-                        <span className="relative">{t(`menuBuilder.subCategories.${sub}`)}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
+            
 
             {/* Populair: admin-picked dishes for this course, above the regular list */}
             {popularItems.length > 0 && (
               <section aria-labelledby="menu-popular-heading" className="mb-10 sm:mb-14">
-                <DishGroupHeading id="menu-popular-heading" star plain={mobileFlow}>
+                <DishGroupHeading id="menu-popular-heading" star>
                   {t('menuBuilder.popularGroup')}
                 </DishGroupHeading>
-                <div className={`grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8${mobileFlow ? ' -mx-1 sm:mx-0' : ''}`}>
+                <div className={dishGrid}>
                   {popularItems.map((item, index) => (
                     <motion.div
                       key={`popular-${item.id}`}
@@ -1815,11 +1573,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               </section>
             )}
             {popularItems.length > 0 && (
-              <DishGroupHeading id="menu-all-heading" plain={mobileFlow}>{t('menuBuilder.allDishesGroup')}</DishGroupHeading>
+              <DishGroupHeading id="menu-all-heading">{t('menuBuilder.allDishesGroup')}</DishGroupHeading>
             )}
 
             {/* Menu Items Grid */}
-            <div className={`grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8${mobileFlow ? ' -mx-1 sm:mx-0' : ''}`}>
+            <div className={dishGrid}>
               <AnimatePresence mode="popLayout" initial={false}>
                 {filteredItems.map((item, index) => (
                   <motion.div
@@ -1842,7 +1600,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               </AnimatePresence>
             </div>
 
-            <p className={mobileFlow ? `mt-6 ${flowUi.meta}` : 'mt-8 text-center text-[10px] tracking-[0.12em] text-[#a89e8d] font-light italic'}>
+            <p className={`mt-6 ${flowUi.meta}`}>
               {t('menuBuilder.imageDisclaimer')}
             </p>
           </div>
@@ -1852,7 +1610,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Guest Count */}
       {currentDef.kind === 'guests' && (
         <motion.div key="step-3" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <GuestCountSelector
               guestCount={guestCount}
               onGuestCountChange={handleGuestPreset}
@@ -1870,7 +1628,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Service (included + luxe upgrades) */}
       {currentDef.kind === 'service' && (
         <motion.div key="step-4" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <ServiceSelector
               coffeeLuxe={coffeeLuxe}
               cookiesLuxe={cookiesLuxe}
@@ -1892,7 +1650,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Decoration */}
       {currentDef.kind === 'decor' && (
         <motion.div key="step-5" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <DecorationSelector
               selection={isMenActive ? decorationMen : decoration}
               onSelect={selectDecoration}
@@ -1920,7 +1678,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Date */}
       {currentDef.kind === 'date' && (
         <motion.div key="step-date" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <DatePickerSelector selectedDate={selectedDate} onDateChange={handleDateSelect} />
           </div>
         </motion.div>
@@ -1929,7 +1687,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Event timing — start / food served / end */}
       {currentDef.kind === 'time' && (
         <motion.div key="step-time" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <EventTimeSelector
               eventStart={eventStart}
               eventEnd={eventEnd}
@@ -1945,7 +1703,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Location (venue → transport cost) */}
       {currentDef.kind === 'location' && (
         <motion.div key="step-location" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <LocationSelector
               selectedLocation={selectedLocation}
               onLocationChange={handleLocationSelect}
@@ -1959,203 +1717,15 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Review (summary + PDF + scheduling) */}
       {currentDef.kind === 'review' && (
         <motion.div key="step-review" {...stepMotion}>
-          <div className={stepPad}>
+          <div>
             <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
                 <div className="max-w-3xl mx-auto space-y-6 sm:space-y-8">
-                  {!mobileFlow && (
-                  <div className="text-center space-y-4">
-                    <StepTitle>{t('menuBuilder.review.title')}</StepTitle>
-                  </div>
-                  )}
+                  
 
-                  {mobileFlow && renderMobileReview()}
+                  {renderReview()}
 
                   {/* Summary Card */}
-                  {!mobileFlow && (
-                  <div className="relative overflow-hidden border border-[#dfd2ba] p-4 sm:p-8 text-left space-y-4 sm:space-y-6 bg-gradient-to-br from-[#fdfbf7] to-[#f6f1e8] rounded-[3px] shadow-[0_20px_52px_-24px_rgba(80,60,30,0.36)]">
-                    <DecorStar className="pointer-events-none absolute -top-7 -right-7 w-32 h-32 text-[#C19A5B]/[0.05]" />
-
-                    {/* Event + date + guests */}
-                    <div className="grid grid-cols-2 gap-4 border-b border-[#e6ddd0] pb-3 sm:pb-4">
-                      <div>
-                        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.eventLabel')}</p>
-                        <p className="text-sm text-[#1f1f1f] font-medium">{selectedEventType ? t(`menuBuilder.eventType.types.${selectedEventType}.name`) : ''}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.guestsLabel')}</p>
-                        <p className="text-sm text-[#1f1f1f] font-medium">{guestCount} <span className="text-[#8a8275] font-normal">({womenCount} {t('menuBuilder.guestCount.womenWord')} / {menCount} {t('menuBuilder.guestCount.menWord')})</span></p>
-                      </div>
-                    </div>
-
-                    <div className="border-b border-[#e6ddd0] pb-3 sm:pb-4">
-                      <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.eventDateLabel')}</p>
-                      <p className="text-sm text-[#1f1f1f]">
-                        {new Date(selectedDate + 'T00:00:00').toLocaleDateString(localeTag, {
-                          weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-                        })}
-                      </p>
-                    </div>
-
-                    <div className="border-b border-[#e6ddd0] pb-3 sm:pb-4">
-                      <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-2 sm:mb-3">{t('menuBuilder.review.menuSelectionLabel')}</p>
-                      {splitOn ? (
-                        <div className="grid sm:grid-cols-2 gap-5 sm:gap-8">
-                          {([
-                            { g: 'women', label: t('menuBuilder.split.women'), count: womenCount, color: WOMEN_COLOR, items: pricedSelectedItems },
-                            { g: 'men', label: t('menuBuilder.split.men'), count: menCount, color: MEN_COLOR, items: pricedMenItems },
-                          ] as const).map(({ g, label, count, color, items }) => (
-                            <div key={g}>
-                              <p className="flex items-center gap-2 pb-2 mb-2 border-b border-[#e6ddd0] text-[11px] uppercase tracking-[0.2em] text-[#1f1f1f]">
-                                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
-                                {label}
-                                <span className="text-[#8a8275] tracking-[0.12em]">· {count} {t('menuBuilder.guestCount.guests').toLowerCase()}</span>
-                              </p>
-                              <div className="space-y-2">
-                                {[...items].sort(byCourse).map((item) => (
-                                  <div key={item.id} className="flex justify-between items-start gap-2">
-                                    <p className="flex-1 min-w-0 text-sm text-[#1f1f1f] font-light">{item.name}</p>
-                                    <p className="text-sm text-[#1f1f1f] flex-shrink-0">
-                                      {item.included
-                                        ? t('menuBuilder.review.included')
-                                        : item.flatFee
-                                        ? `${formatEuro(item.surcharge)} ${t('menuBuilder.review.flatFee')}`
-                                        : `+${formatEuro(item.surcharge)}`}
-                                    </p>
-                                  </div>
-                                ))}
-                                <p className="text-xs text-[#8a8275] pt-1">
-                                  {items.length === 1
-                                    ? t('menuBuilder.review.itemsSelected').replace('{count}', '1')
-                                    : t('menuBuilder.review.itemsSelectedPlural').replace('{count}', String(items.length))}
-                                </p>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                      <div className="space-y-2 sm:space-y-3">
-                        {pricedSelectedItems.map((item) => (
-                          <div key={item.id} className="flex justify-between items-start gap-2">
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm text-[#1f1f1f] font-light truncate sm:whitespace-normal">{item.name}</p>
-                              <p className="text-xs text-[#6c655b] mt-0.5 hidden sm:block">{item.description}</p>
-                            </div>
-                            <p className="text-sm text-[#1f1f1f] flex-shrink-0">
-                              {item.included
-                                ? t('menuBuilder.review.included')
-                                : item.flatFee
-                                ? `${formatEuro(item.surcharge)} ${t('menuBuilder.review.flatFee')}`
-                                : `+${formatEuro(item.surcharge)}`}
-                            </p>
-                          </div>
-                        ))}
-                        <p className="text-xs text-[#8a8275] pt-2 border-t border-[#e6ddd0]">
-                          {selectedItems.length === 1
-                            ? t('menuBuilder.review.itemsSelected').replace('{count}', '1')
-                            : t('menuBuilder.review.itemsSelectedPlural').replace('{count}', String(selectedItems.length))}
-                        </p>
-                      </div>
-                      )}
-                    </div>
-
-                    {/* Service & decoration */}
-                    <div className="grid sm:grid-cols-2 gap-4 border-b border-[#e6ddd0] pb-3 sm:pb-4">
-                      <div>
-                        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.serviceLabel')}</p>
-                        <p className="text-xs sm:text-sm text-[#1f1f1f]">{serviceSummary}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.decorationLabel')}</p>
-                        {decorationGroups ? (
-                          <div className="space-y-1">
-                            {decorationGroups.map((g) => (
-                              <p key={g.g} className="flex items-baseline gap-2 text-xs sm:text-sm text-[#1f1f1f]">
-                                <span className="relative -top-px w-1.5 h-1.5 shrink-0 rounded-full" style={{ backgroundColor: g.color }} aria-hidden="true" />
-                                <span>
-                                  <span className="text-[#8a8275]">{g.label}:</span>{' '}
-                                  {g.id ? decorationLineFor(g.id, g.cost) : t('menuBuilder.decoration.noneSelected')}
-                                </span>
-                              </p>
-                            ))}
-                          </div>
-                        ) : (
-                        <p className="text-xs sm:text-sm text-[#1f1f1f]">{decorationLines.length ? decorationLines.join(', ') : t('menuBuilder.decoration.noneSelected')}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Location & transport */}
-                    <div className="grid sm:grid-cols-2 gap-4 border-b border-[#e6ddd0] pb-3 sm:pb-4">
-                      <div>
-                        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.locationLabel')}</p>
-                        <p className="text-xs sm:text-sm text-[#1f1f1f]">
-                          {locationUnknown
-                            ? t('menuBuilder.location.unknownShort')
-                            : selectedLocation
-                            ? selectedLocation.label
-                            : '—'}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275] mb-1">{t('menuBuilder.review.transportLabel')}</p>
-                        <p className="text-xs sm:text-sm text-[#1f1f1f]">
-                          {locationUnknown ? t('menuBuilder.location.onRequest') : formatEuro(transportFee)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Pricing breakdown */}
-                    <div className="space-y-1.5 sm:space-y-2">
-                      {decorationGroups?.map((g) =>
-                        g.cost && typeof g.cost.perTable === 'number' && g.cost.fee > 0 ? (
-                          <div key={g.g} className="flex items-center justify-between gap-3">
-                            <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275]">
-                              {t('menuBuilder.review.decorationLabel')} · {g.label}{' '}
-                              <span className="normal-case tracking-normal">
-                                ({fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, prices, {
-                                  tables: g.cost.tables,
-                                  price: formatPriceText(lang, g.cost.perTable),
-                                })})
-                              </span>
-                            </p>
-                            <p className="text-sm text-[#1f1f1f] shrink-0">{formatEuro(g.cost.fee)}</p>
-                          </div>
-                        ) : null
-                      )}
-                      {!decorationGroups && decorationCost && typeof decorationCost.perTable === 'number' && decorationCost.fee > 0 && (
-                        <div className="flex items-center justify-between gap-3">
-                          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275]">
-                            {t('menuBuilder.review.decorationLabel')}{' '}
-                            <span className="normal-case tracking-normal">
-                              ({fillPriceText(t('menuBuilder.decoration.tablesLine'), lang, prices, {
-                                tables: decorationCost.tables,
-                                price: formatPriceText(lang, decorationCost.perTable),
-                              })})
-                            </span>
-                          </p>
-                          <p className="text-sm text-[#1f1f1f] shrink-0">{formatEuro(decorationCost.fee)}</p>
-                        </div>
-                      )}
-                      {!locationUnknown && transportFee > 0 && (
-                        <div className="flex items-center justify-between">
-                          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-[#8a8275]">{t('menuBuilder.review.transportLabel')}</p>
-                          <p className="text-sm text-[#1f1f1f]">{formatEuro(transportFee)}</p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Total */}
-                    <div className="pt-2 sm:pt-4 bg-[#1f1f1f] -mx-4 sm:-mx-8 px-4 sm:px-8 py-4 sm:py-5 -mb-4 sm:-mb-8 rounded-b-lg">
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.25em] text-white/70">{t('menuBuilder.review.estimatedTotal')}</p>
-                        <p className="text-xl sm:text-2xl font-serif text-white">{totalPrice != null ? formatEuro(totalPrice) : '…'}</p>
-                      </div>
-                      <p className="text-[9px] sm:text-[10px] text-white/60 leading-relaxed mt-2 pt-2 border-t border-white/10">
-                        {fillPriceText(t('menuBuilder.review.priceDisclaimer'), lang, prices)}
-                      </p>
-                    </div>
-                  </div>
-                  )}
+                  
 
                   {/* Download PDF Button */}
                   <motion.button
@@ -2163,11 +1733,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     whileTap={{ scale: 0.98 }}
                     transition={{ type: 'spring', stiffness: 320, damping: 22 }}
                     onClick={handleDownloadPDF}
-                    className={mobileFlow
-                      ? `relative flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-[4px] border border-[#c9b58f] px-4 text-[16px] text-[#1f1f1f] ${flowUi.focus}`
-                      : 'group/dl relative w-full sm:w-auto sm:mx-auto flex justify-center items-center gap-2.5 min-h-[56px] px-10 sm:px-16 text-xs sm:text-sm uppercase tracking-[0.2em] sm:tracking-[0.3em] text-[#1f1f1f] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] rounded-[3px] shadow-[0_16px_38px_-14px_rgba(193,154,91,0.75)] hover:shadow-[0_22px_50px_-14px_rgba(193,154,91,0.9)] transition-shadow duration-300 overflow-hidden'}
+                    className={`relative flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-[4px] border border-[#c9b58f] px-4 text-[16px] text-[#1f1f1f] ${flowUi.focus}`}
                   >
-                    {!mobileFlow && <span className="pointer-events-none absolute inset-[5px] rounded-[2px] border border-white/30" />}
+                    
                     <svg className="relative w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
@@ -2175,6 +1743,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   </motion.button>
 
                   {/* Reserve (deposit) or schedule an office appointment */}
+                  <div ref={bookingRef} className="scroll-mt-4 lg:max-w-[640px]">
                   {quote && (
                   <BookingActions
                     totalPrice={quote.total}
@@ -2190,6 +1759,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     paid={paidReturn ? { status: paidInfo?.status, deposit: paidInfo?.deposit } : null}
                   />
                   )}
+                  </div>
                 </div>
               </motion.div>
           </div>
@@ -2198,42 +1768,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     </>
   );
 
-  // ---- Navigation buttons (shared) ------------------------------------------
-  const renderNav = () => {
-    const canNext = canProceedToNextStep();
-    return (
-      <div className="flex items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={handlePrevStep}
-          disabled={currentStep === 1}
-          className="group flex items-center gap-3 py-3 font-display text-[13px] uppercase tracking-[0.3em] text-[#8a6a45] transition-[opacity,color,transform] duration-200 enabled:active:scale-[0.97] disabled:opacity-40 disabled:cursor-default enabled:hover:text-[#5e4529]"
-        >
-          <svg className="w-[18px] h-[10px] transition-transform duration-300 group-enabled:group-hover:-translate-x-1" viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true"><path d="M17 5H1M5 1 1 5l4 4" /></svg>
-          {t('menuBuilder.buttons.previous').replace(/^←\s*/, '')}
-        </button>
-
-        {currentStep < TOTAL_STEPS && (
-          <motion.button
-            type="button"
-            animate={nextPulse}
-            whileTap={canNext ? { scale: 0.97 } : undefined}
-            onClick={handleNextStep}
-            disabled={!canNext}
-            style={{ backgroundColor: GOLD }}
-            onMouseEnter={(e) => canNext && (e.currentTarget.style.backgroundColor = GOLD_DEEP)}
-            onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = GOLD)}
-            className="group flex h-[50px] min-w-[213px] items-center justify-center gap-3 rounded-[2px] px-8 font-display text-[13px] uppercase tracking-[0.3em] text-white shadow-[0_14px_30px_-18px_rgba(90,65,35,0.7)] transition-[background-color,opacity,transform,box-shadow] duration-300 enabled:hover:shadow-[0_18px_34px_-18px_rgba(90,65,35,0.8)] disabled:opacity-60 disabled:cursor-not-allowed disabled:shadow-none"
-          >
-            {NEXT_LABEL[lang]}
-            <svg className="w-[18px] h-[10px] transition-transform duration-300 group-enabled:group-hover:translate-x-1" viewBox="0 0 18 10" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true"><path d="M1 5h16M13 1l4 4-4 4" /></svg>
-          </motion.button>
-        )}
-      </div>
-    );
-  };
-
-  // Live total is meaningful once we're into menu/service/decor (after guests),
+    // Live total is meaningful once we're into menu/service/decor (after guests),
   // not on the event, date, or final review screens.
   const showLiveTotal = ['location', 'guests', 'menu', 'service', 'decor'].includes(currentDef.kind);
 
@@ -2265,79 +1800,15 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           <p className="mt-4 font-display font-normal tracking-[0] text-[15px] sm:text-[17px] leading-relaxed text-[#2b2622] max-w-[860px] mx-auto px-2">{t('menuBuilder.description')}</p>
         </div>
 
-        {/* CSS chooses the layout before hydration, then unmount the unused desktop flow. */}
-        {isDesktop && (
-          <div className="hidden lg:contents">
-            {/* Step tabs — text tabs on a hairline, gold underline on the active
-                one. Scrolls sideways when the steps don't fit. */}
-            <div className="mt-10 border-b border-[#e3d8cb]">
-              <div ref={tabsRef} className="overflow-x-auto scrollbar-hide [mask-image:linear-gradient(to_right,#000_92%,transparent)]">
-                <div className="flex min-w-full w-max justify-between">
-                  {stepLabels.map((s) => {
-                    const isActive = s.step === currentStep;
-                    const isDone = s.step < currentStep;
-                    return (
-                      <button
-                        key={s.step}
-                        data-active={isActive || undefined}
-                        onClick={() => isDone && setCurrentStep(s.step as FlowStep)}
-                        disabled={!isDone && !isActive}
-                        className={`group/tab relative shrink-0 px-[30px] pt-2 pb-[18px] font-display text-[14px] uppercase tracking-[0.1em] whitespace-nowrap transition-colors duration-300 ${
-                          isActive
-                            ? 'font-semibold text-[#1f1a17]'
-                            : isDone
-                            ? 'text-[#4a4038] hover:text-[#1f1a17] cursor-pointer'
-                            : 'text-[#4a4038]/80 cursor-default'
-                        }`}
-                      >
-                        {s.label}
-                        {isDone && (
-                          <span className="absolute inset-x-[30px] -bottom-px h-px origin-left scale-x-0 bg-[#b98a4f]/60 transition-transform duration-300 ease-out group-hover/tab:scale-x-100" />
-                        )}
-                        {isActive && (
-                          <motion.span
-                            layoutId="menu-builder-tab"
-                            className="absolute inset-x-0 -bottom-px h-[2px] bg-[#b98a4f]"
-                            transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="min-h-[400px] mt-[14px] space-y-12">{renderStepContent()}</div>
-
-            {/* Desktop bottom nav */}
-            <div className="mt-10">
-              {getValidationMessage() && (
-                <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} className="mb-5 text-center">
-                  <p className="text-xs uppercase tracking-[0.25em] text-[#C19A5B] bg-[#C19A5B]/10 px-4 py-2 rounded-lg inline-block">{getValidationMessage()}</p>
-                </motion.div>
-              )}
-              {showLiveTotal && (
-                <div className="text-center mb-4">
-                  <p className="text-[11px] uppercase tracking-[0.25em] text-[#8a8275]">
-                    {t('menuBuilder.review.startingFrom')} <span className="text-[#1f1f1f] font-medium">{totalPrice != null ? <AnimatedTotal value={totalPrice} format={formatTotalCompact} /> : '…'}</span>
-                  </p>
-                </div>
-              )}
-              {renderNav()}
-            </div>
-          </div>
-        )}
-
-        {/* Mobile entry and full-screen flow */}
-        <div className="mt-7 lg:hidden">
+        {/* Entry card and full-screen flow */}
+        <div className="mx-auto mt-7 lg:mt-10 lg:max-w-[560px]">
           <div className="relative overflow-hidden rounded-[4px] border border-[#dfd2ba] bg-gradient-to-br from-[#fdfbf7] to-[#f3ecdf] p-4 sm:p-6 shadow-[0_18px_44px_-26px_rgba(80,60,30,0.4)]">
             <DecorStar className="pointer-events-none absolute -top-6 -right-6 w-28 h-28 text-[#C19A5B]/[0.06]" />
             <p className="text-center text-[11px] uppercase tracking-[0.16em] text-[#815f33] mb-4">{stepLabels[0].label} → {stepLabels[stepLabels.length - 1].label}</p>
             <button
               aria-haspopup="dialog"
-              onClick={() => setMobileOpen(true)}
-              className="w-full min-h-[54px] flex items-center justify-center gap-2 text-xs uppercase tracking-[0.14em] px-2 font-medium text-white bg-[#9E7F57] active:bg-[#8B6E49] rounded-[2px] shadow-[0_14px_30px_-18px_rgba(90,65,35,0.7)] active:scale-[0.98] transition-transform"
+              onClick={() => setFlowOpen(true)}
+              className="w-full min-h-[54px] flex items-center justify-center gap-2 text-xs uppercase tracking-[0.14em] px-2 font-medium text-white bg-[#9E7F57] hover:bg-[#8B6E49] active:bg-[#8B6E49] rounded-[2px] shadow-[0_14px_30px_-18px_rgba(90,65,35,0.7)] active:scale-[0.98] transition-transform"
             >
               {t('menuBuilder.buttons.start')}
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2347,9 +1818,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           </div>
         </div>
 
-        {!isDesktop && createPortal(
+        {mounted && createPortal(
             <AnimatePresence>
-              {mobileOpen && (
+              {flowOpen && (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -2358,43 +1829,47 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   role="dialog"
                   aria-modal="true"
                   aria-label={t('menuBuilder.title')}
-                  className="fixed inset-0 z-[80] flex h-dvh flex-col bg-[#f7f3ec] [overflow-wrap:anywhere]"
+                  style={{ '--flow-photo': isDishStep ? '22vw' : '38.9vw' } as CSSProperties}
+                  className="fixed inset-0 z-[80] flex h-dvh flex-col bg-[#f7f3ec] [overflow-wrap:anywhere] lg:pl-[var(--flow-photo)]"
                 >
                   {/* Top bar over the photo header; solid once the photo has scrolled away */}
                   <div
-                    className={`absolute inset-x-0 top-0 z-20 px-5 pt-[max(0.25rem,env(safe-area-inset-top))] text-white transition-colors duration-300 ${barSolid ? 'bg-[#33231c]' : ''}`}
+                    className={`absolute inset-x-0 top-0 z-20 px-5 pt-[max(0.25rem,env(safe-area-inset-top))] text-white transition-colors duration-300 lg:static lg:mx-auto lg:w-full lg:max-w-[1160px] lg:px-10 lg:pt-7 lg:text-[#1f1f1f] ${isDishStep ? '' : 'xl:px-16'} ${barSolid ? 'max-lg:bg-[#33231c]' : ''}`}
                   >
-                    <div className="grid grid-cols-[44px_1fr_44px] items-center">
+                    <div className="grid grid-cols-[44px_1fr_44px] items-center lg:grid-cols-[1fr_auto_44px]">
                       {currentStep > 1 ? (
                         <button
                           type="button"
                           onClick={handlePrevStep}
                           aria-label={t('menuBuilder.buttons.back')}
-                          className="-ml-3 flex h-12 w-11 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-[#dcb673]"
+                          className="-ml-3 flex h-12 w-11 items-center lg:hidden justify-center outline-none focus-visible:ring-2 focus-visible:ring-[#dcb673]"
                         >
                           <ChevronLeft className="h-6 w-6" strokeWidth={1.5} />
                         </button>
                       ) : (
-                        <Image src="/logo-mark.png" alt="" width={20} height={36} className="h-9 w-auto" />
+                        <Image src="/logo-mark.png" alt="" width={20} height={36} className="h-9 w-auto lg:hidden" />
                       )}
-                      <p className="text-center text-[15px] leading-tight" aria-live="polite">
+                      <p className="text-center text-[15px] leading-tight lg:text-left lg:text-[19px]" aria-live="polite">
                         {stepLabels[currentStep - 1].label}
                         {splitOn && (activeMenuCategory || currentDef.kind === 'starterTemp' || currentDef.kind === 'decor')
                           ? `, ${t(`menuBuilder.split.${activeGroup}`).toLowerCase()}`
                           : ''}
                         <span className="sr-only"> {currentStep} / {TOTAL_STEPS}</span>
                       </p>
+                      <span aria-hidden="true" className="hidden pr-4 text-[16px] text-[#6c655b] lg:block">
+                        {currentStep} {OF_LABEL[lang]} {TOTAL_STEPS}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => setMobileOpen(false)}
+                        onClick={() => setFlowOpen(false)}
                         aria-label={{ nl: 'Sluiten', en: 'Close', fr: 'Fermer' }[lang]}
-                        className="-mr-3 flex h-12 w-11 items-center justify-center justify-self-end outline-none focus-visible:ring-2 focus-visible:ring-[#dcb673]"
+                        className="-mr-3 flex h-12 w-11 items-center justify-center justify-self-end outline-none lg:hover:opacity-60 focus-visible:ring-2 focus-visible:ring-[#dcb673]"
                       >
                         <X className="h-6 w-6" strokeWidth={1.5} />
                       </button>
                     </div>
                     {/* One thin line; earlier steps stay tappable */}
-                    <div className="flex">
+                    <div className="flex lg:gap-[5px]">
                       {stepLabels.map((s) => (
                         <button
                           key={s.step}
@@ -2402,9 +1877,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                           onClick={() => { setCurrentStep(s.step as FlowStep); scrollToBuilder(); }}
                           disabled={s.step >= currentStep}
                           aria-label={s.label}
-                          className="h-6 flex-1 pb-4 pt-1.5"
+                          className="h-6 flex-1 pb-4 pt-1.5 lg:enabled:hover:opacity-60"
                         >
-                          <span className={`block h-[2px] transition-colors duration-300 ${s.step <= currentStep ? 'bg-[#dcb673]' : 'bg-white/35'}`} />
+                          <span className={`block h-[2px] transition-colors duration-300 ${s.step <= currentStep ? 'bg-[#dcb673] lg:bg-[#a47c3e]' : 'bg-white/35 lg:bg-[#ddd2bf]'}`} />
                         </button>
                       ))}
                     </div>
@@ -2413,7 +1888,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   {/* Scrollable content — data-lenis-prevent lets this scroll natively
                       while Lenis keeps the background locked. */}
                   <div
-                    ref={mobileScrollRef}
+                    ref={flowScrollRef}
                     tabIndex={-1}
                     data-lenis-prevent
                     onScroll={(e) => {
@@ -2422,32 +1897,33 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     }}
                     className="flex-1 overflow-y-auto overscroll-contain outline-none [-webkit-overflow-scrolling:touch]"
                   >
-                    <FlowHero {...mobileHero} />
-                    <div className="px-5 pb-8 pt-4 sm:px-8">
-                      <FlowMobileProvider value={true}>{renderStepContent()}</FlowMobileProvider>
+                    <FlowHero {...hero} images={heroImages ?? [heroImage]} narrow={isDishStep} lang={lang} />
+                    <div className={`px-5 pb-8 pt-4 sm:px-8 lg:mx-auto lg:max-w-[1160px] lg:px-10 lg:pb-12 lg:pt-5 ${isDishStep ? '' : 'xl:px-16'}`}>
+                      {renderStepContent()}
                     </div>
                   </div>
 
                   {/* Bottom bar */}
-                  <div className="shrink-0 border-t border-[#e2d6c0] bg-[#f7f3ec] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <div className="shrink-0 border-t border-[#e2d6c0] bg-[#f7f3ec] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-0 lg:py-5">
+                    <div className={`lg:mx-auto lg:flex lg:max-w-[1160px] lg:flex-wrap lg:items-center lg:justify-end lg:gap-x-6 lg:px-10 ${isDishStep ? '' : 'xl:px-16'}`}>
                     {getValidationMessage() && (
-                      <p className="mb-2 text-center text-[14px] text-[#7d5f31]">{getValidationMessage()}</p>
+                      <p className="mb-2 text-center text-[14px] text-[#7d5f31] lg:order-first lg:mb-3 lg:w-full lg:text-right lg:text-[16px]">{getValidationMessage()}</p>
                     )}
                     {showLiveTotal && (
-                      <p className="mb-2.5 flex items-baseline justify-between text-[15px] text-[#6c655b]">
+                      <p className="mb-2.5 flex items-baseline justify-between text-[15px] text-[#6c655b] lg:mb-0 lg:gap-3 lg:whitespace-nowrap lg:text-[16px]">
                         {t('menuBuilder.review.startingFrom')}
-                        <span className="font-serif text-[20px] leading-tight text-[#1f1f1f]">
+                        <span className="font-serif text-[20px] leading-tight text-[#1f1f1f] lg:text-[26px]">
                           {totalPrice != null ? <AnimatedTotal value={totalPrice} format={formatTotalCompact} /> : '…'}
                         </span>
                       </p>
                     )}
-                    <div className="flex items-stretch gap-2.5">
+                    <div className="flex items-stretch gap-2.5 lg:contents">
                       {currentStep > 1 && (
                         <button
                           type="button"
                           onClick={handlePrevStep}
                           aria-label={t('menuBuilder.buttons.back')}
-                          className={`flex w-14 shrink-0 items-center justify-center rounded-[4px] border border-[#c9b58f] text-[#1f1f1f] active:bg-[#efe6d6] ${flowUi.focus}`}
+                          className={`flex w-14 shrink-0 items-center justify-center rounded-[4px] border border-[#c9b58f] text-[#1f1f1f] active:bg-[#efe6d6] lg:order-first lg:mr-auto lg:h-14 lg:hover:bg-[#efe6d6] ${flowUi.focus}`}
                         >
                           <ChevronLeft className="h-5 w-5" strokeWidth={1.5} />
                         </button>
@@ -2457,9 +1933,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                           type="button"
                           onClick={handleNextStep}
                           disabled={!canProceedToNextStep()}
-                          className={`relative flex min-h-14 flex-1 items-center justify-center gap-3 rounded-[4px] px-3 text-[13px] font-medium uppercase tracking-[0.14em] transition-colors ${flowUi.focus} ${
+                          className={`relative flex min-h-14 flex-1 items-center justify-center gap-3 lg:w-[300px] lg:flex-none rounded-[4px] px-3 text-[13px] font-medium uppercase tracking-[0.14em] transition-colors ${flowUi.focus} ${
                             canProceedToNextStep()
-                              ? 'bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[#1f1f1f] active:brightness-95'
+                              ? 'bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[#1f1f1f] active:brightness-95 lg:hover:brightness-105'
                               : 'bg-[#e9e0cf] text-[#766a58]'
                           }`}
                         >
@@ -2470,12 +1946,24 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setMobileOpen(false)}
-                          className={`min-h-14 flex-1 rounded-[4px] border border-[#33231c] px-3 text-[13px] font-medium uppercase tracking-[0.14em] text-[#33231c] active:bg-[#33231c] active:text-[#f0d6a6] ${flowUi.focus}`}
+                          onClick={() => setFlowOpen(false)}
+                          className={`min-h-14 flex-1 rounded-[4px] border border-[#33231c] px-3 text-[13px] ${isPaid ? 'lg:w-[300px] lg:flex-none' : 'lg:hidden'} font-medium uppercase tracking-[0.14em] text-[#33231c] active:bg-[#33231c] active:text-[#f0d6a6] ${flowUi.focus}`}
                         >
                           {t('menuBuilder.buttons.done')}
                         </button>
                       )}
+                      {currentStep === TOTAL_STEPS && !isPaid && (
+                        <button
+                          type="button"
+                          onClick={() => bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                          className={`relative hidden h-14 w-[300px] items-center justify-center gap-3 rounded-[4px] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[13px] font-medium uppercase tracking-[0.14em] text-[#1f1f1f] hover:brightness-105 lg:flex ${flowUi.focus}`}
+                        >
+                          <span aria-hidden="true" className="pointer-events-none absolute inset-[5px] rounded-[2px] border border-white/40" />
+                          {BOOK_LABEL[lang]}
+                          <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
+                        </button>
+                      )}
+                    </div>
                     </div>
                   </div>
                 </motion.div>

@@ -1,422 +1,321 @@
 'use client';
 
-import { motion, useScroll, useTransform, useSpring } from 'framer-motion';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
+import { motion, useInView, useMotionTemplate, useScroll, useTransform, type MotionValue } from 'framer-motion';
 import { useLanguage } from '@/components/LanguageProvider';
-import { useRef } from 'react';
+import ZelligeStar from '@/components/ZelligeStar';
+
+type Principle = { title: string; text: string };
+
+const EASE = [0.22, 1, 0.36, 1] as const;
+const H2 = 'font-serif text-4xl leading-tight text-balance sm:text-5xl lg:text-6xl';
+const BODY = 'font-serif text-base leading-relaxed text-[#2b2925] text-pretty sm:text-lg';
+
+const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
+const subscribeReduce = (notify: () => void) => {
+  const query = window.matchMedia(REDUCE_QUERY);
+  query.addEventListener('change', notify);
+  return () => query.removeEventListener('change', notify);
+};
+/* Same first render on server and client, so the markup always hydrates cleanly. */
+const useReducedMotion = () =>
+  useSyncExternalStore(subscribeReduce, () => window.matchMedia(REDUCE_QUERY).matches, () => false);
+
+/* The opening waits for the first-visit intro screen, which covers the page. */
+function useIntroDone() {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    const html = document.documentElement;
+    const check = () => {
+      if (html.getAttribute('data-intro') === 'play') return false;
+      setDone(true);
+      return true;
+    };
+    if (check()) return;
+    const observer = new MutationObserver(() => {
+      if (check()) observer.disconnect();
+    });
+    observer.observe(html, { attributes: true, attributeFilter: ['data-intro'] });
+    return () => observer.disconnect();
+  }, []);
+  return done;
+}
+
+/* A line of type that rises from behind its own baseline, word by word. */
+function RisingWords({ text, play, delay = 0 }: { text: string; play?: boolean; delay?: number }) {
+  const reduce = useReducedMotion();
+  return (
+    <>
+      <span className="sr-only">{text}</span>
+      <motion.span
+        aria-hidden="true"
+        initial="hidden"
+        {...(play === undefined
+          ? { whileInView: 'shown', viewport: { once: true, margin: '0px 0px -12% 0px' } }
+          : { animate: play ? 'shown' : 'hidden' })}
+        transition={reduce ? { duration: 0 } : { staggerChildren: 0.07, delayChildren: delay }}
+      >
+        {text.split(' ').map((word, i, all) => (
+          <span key={i}>
+            <span className="-mb-[0.2em] inline-block overflow-hidden pb-[0.2em] align-top">
+              <motion.span
+                className="inline-block"
+                variants={{ hidden: { y: '115%' }, shown: { y: '0%' } }}
+                transition={{ duration: reduce ? 0 : 1, ease: EASE }}
+              >
+                {word}
+              </motion.span>
+            </span>
+            {i < all.length - 1 && ' '}
+          </span>
+        ))}
+      </motion.span>
+    </>
+  );
+}
+
+function Fade({ children, delay = 0, className = '' }: { children: ReactNode; delay?: number; className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '0px 0px -10% 0px' }}
+      transition={reduce ? { duration: 0 } : { duration: 0.9, delay, ease: EASE }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/* A photo that is uncovered from the bottom up and then drifts slightly inside its frame. */
+function DriftPhoto({ src, alt, sizes, position, className = '' }: { src: string; alt: string; sizes: string; position?: string; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] });
+  const y = useTransform(scrollYProgress, [0, 1], reduce ? ['0%', '0%'] : ['-3.5%', '3.5%']);
+  // Watched on the outer box: a fully clipped element never counts as in view.
+  const seen = useInView(ref, { once: true, amount: 0.15 });
+  return (
+    <div ref={ref} className={className}>
+      <motion.div
+        initial={{ clipPath: 'inset(100% 0% 0% 0%)' }}
+        animate={{ clipPath: seen ? 'inset(0% 0% 0% 0%)' : 'inset(100% 0% 0% 0%)' }}
+        transition={{ duration: reduce ? 0 : 1.3, ease: EASE }}
+        className="relative h-full w-full overflow-hidden"
+      >
+        <motion.div style={{ y }} className="absolute inset-x-0 -inset-y-[4%]">
+          <Image src={src} alt={alt} fill sizes={sizes} quality={82} className="object-cover" style={{ objectPosition: position }} />
+        </motion.div>
+      </motion.div>
+    </div>
+  );
+}
+
+/* The dining room opens from a framed picture to the full width while scrolling. */
+function OpeningPhoto({ src, alt }: { src: string; alt: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 95%', 'start 15%'] });
+  const side = useTransform(scrollYProgress, [0, 1], reduce ? [0, 0] : [16, 0]);
+  const top = useTransform(scrollYProgress, [0, 1], reduce ? [0, 0] : [9, 0]);
+  const scale = useTransform(scrollYProgress, [0, 1], reduce ? [1, 1] : [1.1, 1]);
+  const clipPath = useMotionTemplate`inset(${top}% ${side}% ${top}% ${side}%)`;
+  return (
+    <div ref={ref}>
+      <motion.div style={{ clipPath }} className="relative h-[440px] overflow-hidden sm:h-[560px] lg:h-[min(84vh,820px)]">
+        <motion.div style={{ scale }} className="absolute inset-0">
+          <Image src={src} alt={alt} fill sizes="100vw" quality={82} className="object-cover object-[50%_50%] lg:object-[50%_38%]" />
+        </motion.div>
+      </motion.div>
+    </div>
+  );
+}
+
+/* The coiled pastry turns a few degrees with the scroll. */
+function TurningPastry({ src, alt }: { src: string; alt: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] });
+  const rotate = useTransform(scrollYProgress, [0, 1], reduce ? [0, 0] : [-9, 9]);
+  return (
+    <div ref={ref} className="relative h-[390px] overflow-hidden sm:h-[560px] lg:h-auto">
+      <motion.div style={{ rotate, x: '-50%', y: '-50%' }} className="absolute left-1/2 top-1/2 aspect-[2/3] w-[125%] lg:h-[128%] lg:w-auto lg:min-w-[125%]">
+        <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 60vw, 125vw" quality={82} className="object-cover" />
+      </motion.div>
+    </div>
+  );
+}
+
+function QuoteWord({ children, progress, range }: { children: string; progress: MotionValue<number>; range: [number, number] }) {
+  const opacity = useTransform(progress, range, [0.2, 1]);
+  return <motion.span style={{ opacity }}>{children}</motion.span>;
+}
+
+/* The line comes into focus word by word at reading pace of the scroll. */
+function Quote({ text }: { text: string }) {
+  const ref = useRef<HTMLQuoteElement>(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 88%', 'end 52%'] });
+  const words = text.split(' ');
+  return (
+    <blockquote ref={ref} className="mx-auto max-w-[1020px] text-balance text-center font-serif text-[clamp(27px,8.2vw,32px)] leading-tight sm:text-5xl sm:leading-tight">
+      {reduce
+        ? words.join(' ')
+        : words.map((word, i) => (
+            <span key={i}>
+              <QuoteWord progress={scrollYProgress} range={[i / words.length, (i + 1) / words.length]}>{word}</QuoteWord>
+              {i < words.length - 1 && ' '}
+            </span>
+          ))}
+    </blockquote>
+  );
+}
 
 export default function About() {
   const { t, lang } = useLanguage();
-  const hero = t('aboutPage.hero');
-  const journey = t('aboutPage.journey');
-  const tradition = t('aboutPage.tradition');
-  const quote = t('aboutPage.quote');
-  const philosophy = t('aboutPage.philosophy');
-  const team = t('aboutPage.team');
-  const cta = t('aboutPage.cta');
+  const reduce = useReducedMotion();
+  const ready = useIntroDone();
+  const s = (key: string) => t(`aboutStory.${key}`) as string;
+  const principles = (t('aboutStory.principles') as Principle[]) ?? [];
+  const story = (t('aboutStory.story') as string[]) ?? [];
 
-  // Ref for the first image section
-  const imageRef = useRef(null);
-  const { scrollYProgress } = useScroll({
-    target: imageRef,
-    offset: ["start end", "end start"]
-  });
-
-  // Transform scale from 0.7 to 1 as user scrolls
-  const scale = useTransform(scrollYProgress, [0, 0.5], [0.7, 1]);
-  const opacity = useTransform(scrollYProgress, [0, 0.3], [0.5, 1]);
-
-  // Track scroll progress for the animated line
-  const { scrollYProgress: pageScrollProgress } = useScroll();
-  const smoothProgress = useSpring(pageScrollProgress, {
-    stiffness: 100,
-    damping: 30,
-    restDelta: 0.001
-  });
-
-  // Line height grows from 0% to 90% as user scrolls
-  const lineHeight = useTransform(smoothProgress, [0, 1], ['0%', '90%']);
+  const heroRef = useRef<HTMLElement>(null);
+  const { scrollYProgress: heroProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
+  const heroY = useTransform(heroProgress, [0, 1], reduce ? ['0%', '0%'] : ['0%', '14%']);
 
   return (
-    <main className="min-h-screen bg-primary-black relative">
-      {/* Progressive Vertical Guide Line */}
-      <div className="fixed left-1/2 top-[5%] -translate-x-1/2 z-10 pointer-events-none hidden md:block">
-        {/* The line that grows as you scroll */}
-        <motion.div
-          className="relative w-[2px] bg-gradient-to-b from-accent-gold/40 via-accent-gold/20 to-transparent"
-          style={{
-            height: lineHeight,
-          }}
+    <main className="relative overflow-x-clip bg-[#f6f2ec] text-[#1f1f1f]">
+      {/* Opening: the hall dissolves into the page, like the homepage video */}
+      <section ref={heroRef} className="relative overflow-hidden pt-16 sm:pt-[72px] lg:pt-[124px]">
+        <div
+          className="relative h-[58svh] min-h-[380px] overflow-hidden lg:h-[66vh] lg:min-h-[460px]"
+          style={{ maskImage: 'linear-gradient(to bottom, #000 58%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, #000 58%, transparent)' }}
         >
-          {/* Glowing tip at the bottom */}
-          <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 bg-accent-gold rounded-full shadow-lg shadow-accent-gold/50">
-            <div className="absolute inset-0 bg-accent-gold rounded-full animate-ping opacity-75" />
-          </div>
-        </motion.div>
-      </div>
-
-      {/* Hero Section - OUR STORY */}
-      <section className="relative min-h-[80svh] pt-28 pb-12 md:py-0 md:min-h-screen flex items-center justify-center overflow-hidden px-4">
-        <div className="absolute inset-0 moroccan-pattern opacity-5" />
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1, ease: "easeOut" }}
-          className="text-center max-w-5xl mx-auto relative z-10"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.2, duration: 0.8 }}
-            className="mb-8"
-          >
-            <p className="text-xs md:text-sm tracking-[0.23em] md:tracking-[0.4em] text-accent-gold mb-2 font-light uppercase">
-              {hero.tagline1}
-            </p>
-            <div className="w-12 h-px bg-accent-gold mx-auto my-6" />
+          <motion.div style={{ y: heroY }} className="absolute inset-0">
+            <motion.div
+              initial={{ scale: 1.09 }}
+              animate={{ scale: ready ? 1 : 1.09 }}
+              transition={{ duration: reduce ? 0 : 2.6, ease: EASE }}
+              className="absolute inset-0"
+            >
+              <Image src="/gallery/g-06.jpg" alt={s('alts.hall')} fill priority sizes="100vw" quality={82} className="object-cover object-[50%_70%] lg:object-[50%_56%]" />
+            </motion.div>
           </motion.div>
-          
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4, duration: 1 }}
-            className="text-[clamp(38px,11vw,72px)] leading-tight md:text-8xl lg:text-9xl font-serif font-light mb-8 text-primary-white tracking-wider"
-          >
-            {hero.title}
-          </motion.h1>
-          
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.6, duration: 0.8 }}
-            className="mt-8"
-          >
-            <div className="w-12 h-px bg-accent-gold mx-auto my-6" />
-            <p className="text-xs md:text-sm tracking-[0.23em] md:tracking-[0.4em] text-accent-gold mt-2 font-light uppercase">
-              {hero.tagline2}
-            </p>
-          </motion.div>
-
+        </div>
+        <div className="relative mx-auto -mt-6 max-w-[1280px] px-6 sm:px-10 lg:-mt-10">
+          <h1 className="font-serif text-5xl leading-tight sm:text-6xl lg:text-[76px]">
+            <RisingWords text={s('title')} play={ready} delay={0.15} />
+          </h1>
           <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.8, duration: 0.8 }}
-            className="text-base md:text-lg text-secondary-text max-w-3xl mx-auto leading-relaxed font-light mt-8 md:mt-16"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: ready ? 1 : 0 }}
+            transition={reduce ? { duration: 0 } : { duration: 1.2, delay: 0.7 }}
+            className="mt-4 max-w-[620px] text-pretty font-serif text-base leading-relaxed text-[#2b2925] sm:text-lg"
           >
-            {hero.subtitle}
+            {s('intro')}
           </motion.p>
-        </motion.div>
-
-        {/* Scroll indicator */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1.5, duration: 1 }}
-          className="hidden md:block absolute bottom-12 left-1/2 -translate-x-1/2"
-        >
-          <div className="w-px h-16 bg-gradient-to-b from-accent-gold to-transparent" />
-        </motion.div>
-      </section>
-
-      {/* Expanding Image Section */}
-      <section ref={imageRef} className="py-10 md:py-32 px-4 md:px-8 lg:px-16 bg-primary-black">
-        <motion.div
-          style={{ scale, opacity }}
-          className="relative w-full h-[60vh] md:h-[80vh] overflow-hidden"
-        >
-          <Image
-            src="/h1.jpg"
-            alt="Restaurant interior"
-            fill
-            sizes="100vw"
-            quality={78}
-            priority
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-primary-black/50 to-transparent" />
-        </motion.div>
-      </section>
-
-      {/* Section I - Our Journey */}
-      {/* overflow-x-clip: the two columns reveal from x: ±30, which on a phone
-          would push the page wider than the viewport before they settle. */}
-      <section className="py-10 md:py-32 px-4 bg-primary-black relative overflow-x-clip">
-        <div className="max-w-7xl mx-auto">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="text-center mb-10 md:mb-20"
-          >
-            <p className="text-7xl md:text-8xl font-serif font-light text-accent-gold/20 mb-4">
-              {journey.sectionNumber}
-            </p>
-            <div className="w-24 h-px bg-accent-gold mx-auto mb-8" />
-            <h3 className="text-3xl md:text-6xl font-serif font-light text-primary-white tracking-wide">
-              {journey.title}
-            </h3>
-          </motion.div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-start max-w-6xl mx-auto">
-            <motion.div
-              initial={{ opacity: 0, x: -30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.8 }}
-              className="space-y-8"
-            >
-              <p className="text-base md:text-lg text-secondary-text leading-relaxed font-light">
-                {journey.paragraph1}
-              </p>
-              <p className="text-base md:text-lg text-secondary-text leading-relaxed font-light">
-                {journey.paragraph2}
-              </p>
-              <p className="text-base md:text-lg text-secondary-text leading-relaxed font-light">
-                {journey.paragraph3}
-              </p>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.8 }}
-              className="relative aspect-[4/5] md:aspect-auto md:h-[600px] group"
-            >
-              <div className="absolute inset-0 border border-accent-gold/30 translate-x-4 translate-y-4 group-hover:translate-x-2 group-hover:translate-y-2 transition-transform duration-500" />
-              <Image
-                src="/h2.jpg"
-                alt="Moroccan door"
-                fill
-                sizes="(max-width: 1024px) 100vw, 50vw"
-                quality={78}
-                className="object-cover relative z-10"
-              />
-            </motion.div>
-          </div>
         </div>
       </section>
 
-      {/* Section II - Where Tradition Meets Modern Comfort */}
-      <section className="relative py-16 md:py-40 bg-primary-charcoal">
-        <div className="absolute inset-0 moroccan-pattern opacity-5" />
-        <div className="max-w-5xl mx-auto px-4 text-center relative z-10">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-          >
-            <p className="text-7xl md:text-8xl font-serif font-light text-accent-gold/20 mb-8">
-              {tradition.sectionNumber}
-            </p>
-            <div className="w-24 h-px bg-accent-gold mx-auto mb-12" />
-            <h3 className="text-3xl md:text-5xl lg:text-6xl font-serif font-light mb-8 md:mb-16 leading-tight text-primary-white tracking-wide">
-              {tradition.title}
-            </h3>
-            <p className="text-base md:text-lg text-secondary-text leading-relaxed font-light max-w-3xl mx-auto">
-              {tradition.paragraph}
-            </p>
-          </motion.div>
+      {/* Our journey */}
+      <section className="mx-auto grid max-w-[1280px] items-center gap-9 px-6 py-16 sm:px-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,540px)] lg:gap-[110px] lg:py-32">
+        <div>
+          <h2 className={H2}><RisingWords text={s('journey')} /></h2>
+          {story.map((p, i) => (
+            <Fade key={p} delay={0.1 + i * 0.12} className="mt-5 lg:mt-7"><p className={BODY}>{p}</p></Fade>
+          ))}
+        </div>
+        <figure>
+          <DriftPhoto
+            src="/our-story-yassine.jpg"
+            alt={t('ourStorySection.imageAlt') as string}
+            sizes="(min-width: 1024px) 540px, 100vw"
+            position="50% 40%"
+            className="aspect-[5/7]"
+          />
+          <Fade delay={0.35}>
+            <figcaption className="flex flex-col gap-1 pt-4 sm:flex-row sm:items-baseline sm:justify-between">
+              <span className="font-serif text-lg">{t('ourStorySection.founderName')}</span>
+              <span className="text-[11px] uppercase tracking-[0.22em] text-[#7a5a2b]">{t('ourStorySection.founderRole')}</span>
+            </figcaption>
+          </Fade>
+        </figure>
+      </section>
+
+      {/* Tradition and comfort */}
+      <section>
+        <OpeningPhoto src="/gallery/g-39.jpg" alt={s('alts.table')} />
+        <div className="mx-auto grid max-w-[1280px] gap-5 px-6 py-16 sm:px-10 lg:grid-cols-2 lg:gap-[110px] lg:py-28">
+          <h2 className={H2}><RisingWords text={s('tradTitle')} /></h2>
+          <Fade delay={0.15} className="lg:pt-3"><p className={BODY}>{s('trad')}</p></Fade>
         </div>
       </section>
 
-      {/* Full-width Restaurant Interior Image */}
-      <section className="w-full">
-        <motion.div
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.2 }}
-          className="relative w-full h-[70vh] md:h-[90vh]"
-        >
-          <Image
-            src="/h3.jpg"
-            alt="Restaurant seating"
-            fill
-            sizes="100vw"
-            quality={78}
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-primary-black/30 via-transparent to-primary-black/30" />
-        </motion.div>
-      </section>
-
-      {/* Quote Section */}
-      <section className="py-16 md:py-40 px-4 bg-primary-black relative">
-        <div className="absolute inset-0 moroccan-pattern opacity-5" />
-        <div className="max-w-4xl mx-auto relative z-10">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="text-center"
-          >
-            <div className="mb-12">
-              <div className="w-1 h-16 bg-accent-gold mx-auto mb-8" />
-            </div>
-            <blockquote className="text-2xl md:text-4xl lg:text-5xl font-serif font-light italic text-primary-white mb-8 md:mb-16 leading-relaxed">
-              &ldquo;{quote.text}&rdquo;
-            </blockquote>
-            <div className="w-24 h-px bg-accent-gold mx-auto mb-8" />
-            <p className="text-base md:text-lg text-accent-gold font-light tracking-wider mb-2">
-              {quote.author}
-            </p>
-            <p className="text-sm md:text-base text-secondary-text font-light">
-              {quote.role}
-            </p>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Full-width Restaurant Detail Image */}
-      <section className="w-full">
-        <motion.div
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          transition={{ duration: 1.2 }}
-          className="relative w-full h-[60vh] md:h-[80vh]"
-        >
-          <Image
-            src="/h4.jpg"
-            alt="Restaurant details"
-            fill
-            sizes="100vw"
-            quality={78}
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-primary-black/50 to-primary-black/50" />
-        </motion.div>
-      </section>
-
-      {/* Section III - Our Culinary Philosophy */}
-      <section className="py-16 md:py-40 px-4 bg-primary-black relative">
-        <div className="absolute inset-0 moroccan-pattern opacity-5" />
-        <div className="max-w-5xl mx-auto relative z-10">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="text-center mb-12 md:mb-24"
-          >
-            <p className="text-7xl md:text-8xl font-serif font-light text-accent-gold/20 mb-8">
-              {philosophy.sectionNumber}
-            </p>
-            <div className="w-24 h-px bg-accent-gold mx-auto mb-12" />
-            <h3 className="text-3xl md:text-5xl lg:text-6xl font-serif font-light text-primary-white tracking-wide">
-              {philosophy.title}
-            </h3>
-          </motion.div>
-
-          <div className="max-w-3xl mx-auto space-y-9 md:space-y-16">
-            {philosophy.principles.map((principle: any, index: number) => (
-              <motion.div
-                key={principle.number}
-                initial={{ opacity: 0, y: 30 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: index * 0.1 }}
-                className="relative"
-              >
-                <div className="flex items-start gap-4 md:gap-8">
-                  <div className="flex-shrink-0">
-                    <span className="text-3xl md:text-6xl font-serif text-accent-gold/30 font-light">
-                      {principle.number}
-                    </span>
-                  </div>
-                  <div className="pt-2">
-                    <div className="w-16 h-px bg-accent-gold mb-6" />
-                    <h4 className="text-xl md:text-2xl font-serif font-light text-primary-white mb-4 tracking-wide">
-                      {principle.title}
-                    </h4>
-                    <p className="text-base md:text-lg text-secondary-text leading-relaxed font-light">
-                      {principle.description}
-                    </p>
-                  </div>
-                </div>
-              </motion.div>
+      {/* Culinary philosophy */}
+      <section className="grid bg-[#EBE6DC] lg:grid-cols-[43%_minmax(0,1fr)]">
+        <TurningPastry src="/gallery/g-32.jpg" alt={s('alts.pastry')} />
+        <div className="px-6 py-14 sm:px-10 lg:py-28 lg:pl-[100px] lg:pr-[max(2.5rem,calc((100vw-1200px)/2))]">
+          <h2 className={H2}><RisingWords text={s('philTitle')} /></h2>
+          <ul className="mt-6 lg:mt-10">
+            {principles.map((p, i) => (
+              <li key={p.title} className="relative py-6">
+                <motion.span
+                  aria-hidden="true"
+                  initial={{ scaleX: 0 }}
+                  whileInView={{ scaleX: 1 }}
+                  viewport={{ once: true, margin: '0px 0px -8% 0px' }}
+                  transition={reduce ? { duration: 0 } : { duration: 1.2, delay: i * 0.08, ease: EASE }}
+                  className="absolute inset-x-0 top-0 h-px origin-left bg-[#C19A5B]/60"
+                />
+                <Fade delay={0.12 + i * 0.08}>
+                  <h3 className="font-serif text-lg uppercase leading-snug tracking-[0.06em] sm:text-xl">{p.title}</h3>
+                  <p className="mt-2 text-pretty text-base leading-relaxed text-[#4a4742]">{p.text}</p>
+                </Fade>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 
-      {/* Section IV - The People Behind */}
-      <section className="py-16 md:py-40 px-4 bg-primary-charcoal relative">
-        <div className="absolute inset-0 moroccan-pattern opacity-5" />
-        <div className="max-w-6xl mx-auto relative z-10">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="text-center mb-10 md:mb-20"
-          >
-            <p className="text-7xl md:text-8xl font-serif font-light text-accent-gold/20 mb-8">
-              {team.sectionNumber}
-            </p>
-            <div className="w-24 h-px bg-accent-gold mx-auto mb-12" />
-            <h3 className="text-3xl md:text-5xl lg:text-6xl font-serif font-light text-primary-white mb-12 tracking-wide">
-              {team.title}
-            </h3>
-            <p className="text-base md:text-lg text-secondary-text leading-relaxed font-light max-w-3xl mx-auto">
-              {team.subtitle}
-            </p>
-          </motion.div>
+      {/* Hospitality */}
+      <section className="px-6 py-20 sm:px-10 lg:py-40">
+        <Quote text={s('quote')} />
+      </section>
 
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="relative aspect-square md:aspect-auto md:h-[600px] mt-16 group"
-          >
-            <div className="absolute inset-0 border border-accent-gold/30 -translate-x-4 -translate-y-4 group-hover:-translate-x-2 group-hover:-translate-y-2 transition-transform duration-500" />
-            <Image
-              src="/h5.jpg"
-              alt="Team at work"
-              fill
-              sizes="(max-width: 1024px) 100vw, 50vw"
-              quality={78}
-              className="object-cover relative z-10"
-            />
-          </motion.div>
+      {/* The people */}
+      <section className="grid items-center bg-[#EBE6DC] lg:grid-cols-2">
+        <DriftPhoto
+          src="/gallery/g-18.jpg"
+          alt={s('alts.tea')}
+          sizes="(min-width: 1024px) 50vw, 100vw"
+          position="50% 25%"
+          className="h-[520px] sm:h-[680px] lg:order-2 lg:h-[860px]"
+        />
+        <div className="px-6 py-14 sm:px-10 lg:py-0 lg:pl-[max(2.5rem,calc((100vw-1200px)/2))] lg:pr-[100px]">
+          <h2 className={H2}><RisingWords text={s('teamTitle')} /></h2>
+          <Fade delay={0.15} className="mt-5 lg:mt-7"><p className={BODY}>{s('team')}</p></Fade>
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="py-16 md:py-40 px-4 bg-primary-black relative border-t border-accent-gold/20">
-        <div className="absolute inset-0 moroccan-pattern opacity-5" />
-        <div className="max-w-4xl mx-auto text-center relative z-10">
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
+      {/* Invitation */}
+      <section className="flex flex-col items-center px-6 py-20 text-center sm:px-10 lg:py-32">
+        <ZelligeStar className="mb-7 h-16 w-16 lg:h-20 lg:w-20" />
+        <h2 className={`${H2} max-w-[900px]`}><RisingWords text={s('ctaTitle')} /></h2>
+        <Fade delay={0.15} className="mt-4 lg:mt-6"><p className={BODY}>{s('ctaText')}</p></Fade>
+        <Fade delay={0.25} className="mt-8 w-full sm:w-auto lg:mt-10">
+          <Link
+            href={`/${lang}#menu-builder`}
+            className="group flex min-h-[60px] w-full items-center justify-center gap-3 rounded-[4px] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] px-10 text-xs font-medium uppercase tracking-[0.2em] text-[#1f1f1f] sm:tracking-[0.28em] transition-transform duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7a5a2b] active:scale-[0.98] sm:w-auto"
           >
-            <div className="w-1 h-16 bg-accent-gold mx-auto mb-12" />
-            <h2 className="text-3xl md:text-5xl lg:text-6xl font-serif font-light text-primary-white mb-8 tracking-wide leading-tight">
-              {cta.titleLine1}
-              <br />
-              {cta.titleLine2}
-            </h2>
-            <p className="text-base md:text-lg text-secondary-text mb-12 font-light max-w-2xl mx-auto">
-              {cta.subtitle}
-            </p>
-            <motion.a
-              href={`/${lang}#menu-builder`}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              className="inline-block px-5 md:px-12 py-5 bg-accent-gold text-primary-black font-light text-base md:text-lg tracking-wider hover:bg-accent-gold-light transition-all duration-300 relative group overflow-hidden"
-            >
-              <span className="relative z-10">{cta.button}</span>
-              <div className="absolute inset-0 bg-accent-gold-light transform scale-x-0 group-hover:scale-x-100 transition-transform duration-300 origin-left" />
-            </motion.a>
-          </motion.div>
-        </div>
+            {s('ctaButton')}
+            <ChevronRight aria-hidden="true" className="h-4 w-4 transition-transform duration-300 ease-out group-hover:translate-x-1" />
+          </Link>
+        </Fade>
       </section>
     </main>
   );

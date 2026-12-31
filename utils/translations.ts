@@ -119,6 +119,48 @@ const translations: Record<Lang, TranslationTree> = {
         button: 'Start Building Your Menu',
       },
     },
+    aboutStory: {
+      title: 'About Lila',
+      intro: 'We cater Moroccan dinners for weddings, business evenings and family celebrations.',
+      journey: 'How Lila began',
+      story: [
+        'Lila Catering started with family dinners, the way they are held in a Moroccan home: generous, prepared with care, and with a seat for everyone who comes to the table. From those dinners grew the catering company of founder Yassine Boukadid.',
+        'Yassine now has more than fifteen years of experience, and he and his team cater weddings, business dinners and iftars. The tables have grown longer. The welcome is still the one you would get at home, with full platters and time for every guest.',
+      ],
+      tradTitle: 'Milk and dates to welcome your guests',
+      trad: 'This is how a Moroccan celebration begins, and it is how we receive your guests. They then take their seats at a beautifully laid table, where we pour mint tea. You choose the decoration, so the room suits your wedding, business dinner or iftar.',
+      philTitle: 'How we cook and serve',
+      principles: [
+        {
+          title: 'Moroccan classics',
+          text: 'Harira to start, pastilla with chicken or fish, couscous with seven vegetables: dishes Morocco is known for.',
+        },
+        {
+          title: 'Slowly braised meat',
+          text: 'We braise veal and lamb shank until they are meltingly tender, then finish them with prunes and almonds.',
+        },
+        {
+          title: 'Platters to share',
+          text: 'Several of our main courses come to each table on large platters, so your guests eat together.',
+        },
+        {
+          title: 'A menu of your choosing',
+          text: 'Choose your dishes, decoration and timings online. We prepare everything the way you want it.',
+        },
+      ],
+      quote: 'From the first glass of mint tea, your guests feel at home.',
+      teamTitle: 'The people of Lila',
+      team: 'Our chefs look after the food and our waiting staff look after your guests. We go through the schedule with you beforehand. On the day, everything reaches the table on time and you can stay seated with your company.',
+      ctaTitle: 'What may we prepare for you?',
+      ctaText: 'Tell us what you are celebrating and choose the dishes to go with it.',
+      ctaButton: 'Create your menu',
+      alts: {
+        hall: 'Moroccan seating area with green fabric, cream drapes and soft lamps',
+        table: 'Round table set with flowers and a green lamp in front of Moorish arches',
+        pastry: 'Round coiled Moroccan pastry with almonds',
+        tea: 'A Lila Catering team member pouring mint tea from a height',
+      },
+    },
     galleryPage: {
       hero: {
         title: 'Our Gallery',
@@ -1050,6 +1092,48 @@ const translations: Record<Lang, TranslationTree> = {
         button: 'Composer votre menu',
       },
     },
+    aboutStory: {
+      title: 'La maison Lila',
+      intro: 'Traiteur marocain pour vos mariages, vos dîners d’affaires et vos fêtes de famille.',
+      journey: 'Les débuts de Lila',
+      story: [
+        'Lila Catering a commencé par des dîners de famille, comme on les vit dans une maison marocaine : avec générosité, avec soin, et avec une place pour chacun. De ces dîners est née la maison de traiteur de son fondateur, Yassine Boukadid.',
+        'Fort de plus de quinze ans d’expérience, Yassine signe aujourd’hui avec son équipe des mariages, des dîners d’affaires et des iftars. Les tables se sont allongées. L’accueil est resté celui de la maison, avec des plats généreux et une attention pour chaque invité.',
+      ],
+      tradTitle: 'Du lait et des dattes en guise d’accueil',
+      trad: 'C’est ainsi que commence une fête marocaine, et ainsi que nous recevons vos invités. Ils prennent ensuite place à une table joliment dressée, où nous servons le thé à la menthe. Vous choisissez le décor qui convient à votre mariage, dîner d’affaires ou iftar.',
+      philTitle: 'Notre cuisine, notre service',
+      principles: [
+        {
+          title: 'Les classiques marocains',
+          text: 'Harira en entrée, pastilla au poulet ou au poisson, couscous aux sept légumes : les grands plats du Maroc.',
+        },
+        {
+          title: 'Des viandes mijotées',
+          text: 'Le veau et la souris d’agneau mijotent jusqu’à devenir fondants. Pruneaux et amandes complètent le plat.',
+        },
+        {
+          title: 'Des plats à partager',
+          text: 'Plusieurs de nos plats principaux sont servis à chaque table sur de grands plateaux, à partager entre invités.',
+        },
+        {
+          title: 'Un menu à votre goût',
+          text: 'Choisissez en ligne vos plats, le décor et les horaires. Nous préparons tout selon vos souhaits.',
+        },
+      ],
+      quote: 'Dès le premier verre de thé à la menthe, vos invités se sentent chez eux.',
+      teamTitle: 'L’équipe de Lila',
+      team: 'Nos cuisiniers veillent sur les plats, notre équipe de salle sur vos invités. Nous revoyons le déroulé avec vous à l’avance. Le jour venu, tout arrive à table à l’heure et vous restez tranquillement auprès des vôtres.',
+      ctaTitle: 'Que pouvons-nous vous préparer ?',
+      ctaText: 'Dites-nous ce que vous fêtez et choisissez les plats qui s’y accordent.',
+      ctaButton: 'Composez votre menu',
+      alts: {
+        hall: 'Salon marocain aux tissus verts, rideaux crème et lampes douces',
+        table: 'Table ronde dressée avec des fleurs et une lampe verte devant des arches mauresques',
+        pastry: 'Pâtisserie marocaine roulée en spirale aux amandes',
+        tea: 'Une membre de l’équipe Lila Catering verse le thé à la menthe de haut',
+      },
+    },
     galleryPage: {
       hero: {
         title: 'Notre galerie',
@@ -1979,6 +2063,48 @@ const translations: Record<Lang, TranslationTree> = {
         titleLine2: 'authentiek Marokko?',
         subtitle: 'Laat ons jouw volgende event verzorgen met onvergetelijke Marokkaanse gerechten',
         button: 'Stel je menu samen',
+      },
+    },
+    aboutStory: {
+      title: 'Over Lila',
+      intro: 'Wij verzorgen Marokkaanse diners voor bruiloften, zakelijke avonden en feesten in familiekring.',
+      journey: 'Hoe Lila begon',
+      story: [
+        'Lila Catering begon met familiediners, zoals dat in een Marokkaans huis gaat: royaal, met zorg en met een plaats voor iedereen die aanschuift. Uit die diners groeide het cateringbedrijf van oprichter Yassine Boukadid.',
+        'Inmiddels heeft Yassine ruim vijftien jaar ervaring en verzorgt hij met zijn team bruiloften, zakelijke diners en iftars. De tafels zijn langer geworden. De ontvangst is nog altijd die van thuis, met goed gevulde schalen en aandacht voor iedere gast.',
+      ],
+      tradTitle: 'Een welkom met melk en dadels',
+      trad: 'Zo begint een Marokkaans feest, en zo ontvangen wij ook uw gasten. Daarna nemen zij plaats aan een mooi gedekte tafel en schenken wij muntthee. De decoratie kiest u zelf, zodat de zaal past bij uw bruiloft, zakendiner of iftar.',
+      philTitle: 'Zo koken en serveren wij',
+      principles: [
+        {
+          title: 'Marokkaanse klassiekers',
+          text: 'Harira vooraf, pastilla met kip of vis, couscous met zeven soorten groente: gerechten die bij Marokko horen.',
+        },
+        {
+          title: 'Rustig gestoofd vlees',
+          text: 'Kalfsvlees en lamsschenkel stoven wij tot ze botermals zijn. Pruimen en amandelen maken het gerecht af.',
+        },
+        {
+          title: 'Schalen om te delen',
+          text: 'Verschillende hoofdgerechten serveren wij per tafel op grote schalen, zodat uw gasten samen eten.',
+        },
+        {
+          title: 'Een menu naar uw keuze',
+          text: 'U kiest online uw gerechten, de decoratie en de tijden. Wij bereiden alles voor zoals u het wenst.',
+        },
+      ],
+      quote: 'Vanaf het eerste glas muntthee voelen uw gasten zich thuis.',
+      teamTitle: 'De mensen van Lila',
+      team: 'Onze koks zorgen voor de gerechten, onze bediening zorgt voor uw gasten. Vooraf nemen wij de planning met u door. Op de dag zelf komt alles op tijd op tafel en kunt u rustig bij uw gezelschap blijven zitten.',
+      ctaTitle: 'Wat mogen wij voor u bereiden?',
+      ctaText: 'Vertel ons wat u viert en kies de gerechten die daarbij passen.',
+      ctaButton: 'Stel uw menu samen',
+      alts: {
+        hall: 'Marokkaanse zithoek met groene stof, crème gordijnen en zachte lampen',
+        table: 'Gedekte ronde tafel met bloemen en een groene lamp voor de Moorse bogen',
+        pastry: 'Rond opgerold Marokkaans gebak met amandelen',
+        tea: 'Medewerker van Lila Catering schenkt muntthee in vanaf hoogte',
       },
     },
     galleryPage: {

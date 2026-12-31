@@ -11,6 +11,7 @@ import DecorationGallery from './DecorationGallery';
 import type { PublicPrices } from '@/lib/price-config';
 import { formatPriceText, type Lang } from '@/utils/translations';
 import { usePrices } from './PricesProvider';
+import { FlowMark, flow, useFlowMobile } from './flow/FlowKit';
 
 export type { DecorationPrice };
 
@@ -72,6 +73,7 @@ interface DecorationSelectorProps {
 function DecorationSelector({ selection, onSelect, header, groupKey, otherSelection = null, otherHint = null }: DecorationSelectorProps) {
   const { t, lang } = useLanguage();
   const prices = usePrices();
+  const mobile = useFlowMobile();
   const complete = isDecorationComplete(selection);
 
   // Start on the category of the current selection, else the first category.
@@ -90,6 +92,124 @@ function DecorationSelector({ selection, onSelect, header, groupKey, otherSelect
 
   // Collection whose photo gallery is open (viewing only).
   const [galleryId, setGalleryId] = useState<DecorationCollectionId | null>(null);
+
+  const gallery = (
+    <AnimatePresence>
+      {galleryId && (
+        <DecorationGallery
+          key={galleryId}
+          title={t(`menuBuilder.decoration.collections.${galleryId}.name`)}
+          priceLabel={decorationPriceLabel(galleryId, t, prices, lang)}
+          images={decorationImages(galleryId)}
+          isChosen={selection === galleryId}
+          onChoose={() => {
+            onSelect(galleryId);
+            setGalleryId(null);
+          }}
+          onClose={() => setGalleryId(null)}
+        />
+      )}
+    </AnimatePresence>
+  );
+
+  if (mobile) {
+    return (
+      <div>
+        {header}
+
+        {/* Category filter */}
+        <div className={`grid grid-cols-3 gap-x-3 ${header ? 'mt-5' : ''}`}>
+          {DECORATION_CATEGORIES.map((cat) => {
+            const isActive = cat.id === activeCategory;
+            const hasSelection = selection ? CATEGORY_OF[selection] === cat.id : false;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveCategory(cat.id)}
+                className={`relative flex min-h-[52px] items-center justify-center px-1 py-2 text-center text-[15px] leading-tight transition-colors ${flow.focus} ${
+                  isActive ? 'border-b-2 border-[#a47c3e] text-[#7d5f31]' : 'border-b border-[#d9c8a5] text-[#1f1f1f]'
+                }`}
+              >
+                {t(`menuBuilder.decoration.categories.${cat.id}`)}
+                {/* marks the category that holds the current choice */}
+                {hasSelection && (
+                  <span aria-hidden="true" className="absolute right-0 top-1 h-1.5 w-1.5 rounded-full bg-[#33231c]" />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Collections in the active category */}
+        <div key={activeCategory} className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-6">
+          {category.collections.map((id) => {
+            const isActive = selection === id;
+            const name = t(`menuBuilder.decoration.collections.${id}.name`);
+            return (
+              <div key={id} onClick={() => onSelect(id)} className={`flex cursor-pointer flex-col pb-3 pt-5 ${flow.row}`}>
+                <button
+                  type="button"
+                  aria-pressed={isActive}
+                  aria-label={`${t('menuBuilder.decoration.galleryChoose')}: ${name}`}
+                  className={`relative block aspect-[3/2] w-full overflow-hidden rounded-[3px] bg-[#e2d6c0] transition-transform active:scale-[0.99] ${flow.focus}`}
+                >
+                  <Image
+                    src={`/images/decorations/${id}.jpg`}
+                    alt={name}
+                    fill
+                    className="object-cover"
+                    sizes="(max-width: 639px) 100vw, 50vw"
+                  />
+                </button>
+
+                <div className="mt-4 flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h4 className="font-serif text-[20px] leading-snug text-[#1f1f1f]">{name}</h4>
+                    {otherHint && otherSelection === id && (
+                      <span className={`mt-0.5 flex items-center gap-1.5 ${flow.meta}`}>
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: otherHint.color }} aria-hidden="true" />
+                        {otherHint.label}
+                      </span>
+                    )}
+                  </div>
+                  <FlowMark on={isActive} />
+                </div>
+                <p className="mt-1.5 text-[15px] leading-relaxed text-[#6c655b]">
+                  {t(`menuBuilder.decoration.collections.${id}.description`)}
+                </p>
+
+                <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 pt-1.5">
+                  <span className={flow.price}>{decorationPriceLabel(id, t, prices, lang)}</span>
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(e) => {
+                      e.stopPropagation(); // view photos; don't also select
+                      setGalleryId(id);
+                    }}
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-[3px] text-left text-[15px] text-[#1f1f1f] underline decoration-[#c9b58f] underline-offset-4 ${flow.focus}`}
+                  >
+                    {t('menuBuilder.decoration.viewCollection')}
+                    <ArrowRight className="h-4 w-4 shrink-0 text-[#7d5f31]" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Setup info + required hint */}
+        <div className="space-y-1 pt-5">
+          <p className="text-[15px] leading-relaxed text-[#6c655b]">{t('menuBuilder.decoration.setupInfo')}</p>
+          {!complete && <p className={flow.price}>{t('menuBuilder.decoration.chooseAllHint')}</p>}
+        </div>
+
+        {gallery}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -251,22 +371,7 @@ function DecorationSelector({ selection, onSelect, header, groupKey, otherSelect
         </AnimatePresence>
       </div>
 
-      <AnimatePresence>
-        {galleryId && (
-          <DecorationGallery
-            key={galleryId}
-            title={t(`menuBuilder.decoration.collections.${galleryId}.name`)}
-            priceLabel={decorationPriceLabel(galleryId, t, prices, lang)}
-            images={decorationImages(galleryId)}
-            isChosen={selection === galleryId}
-            onChoose={() => {
-              onSelect(galleryId);
-              setGalleryId(null);
-            }}
-            onClose={() => setGalleryId(null)}
-          />
-        )}
-      </AnimatePresence>
+      {gallery}
 
       {/* Setup info + required hint */}
       <motion.div

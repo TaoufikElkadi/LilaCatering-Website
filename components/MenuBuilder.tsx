@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, Fragment, type React
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, MotionConfig, animate, useMotionValue, useTransform, useAnimationControls } from 'framer-motion';
 import dynamic from 'next/dynamic';
-import { X, Soup, Snowflake, ArrowRight, Copy, Check } from 'lucide-react';
+import { X, Soup, Snowflake, ArrowRight, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import Image from 'next/image';
 import { menuItems, MenuItem, MenuCategory, MenuSubCategory } from '@/data/menuData';
 import {
@@ -35,6 +35,7 @@ import { useLanguage } from './LanguageProvider';
 import { getTranslatedMenuItem, fillPriceText, formatPriceText } from '@/utils/translations';
 import { StarSeal as DecorStar, DiamondDivider, StepTitle, RollingNumber } from './MenuDecor';
 import { smoothScrollTo, getLenis } from '@/lib/lenis';
+import { FlowHero, FlowMark, FlowMobileProvider, FLOW_EVENT_IMAGES, flow as flowUi } from './flow/FlowKit';
 
 // Only the final review step needs the booking/payment UI — keep it out of the
 // initial bundle.
@@ -74,6 +75,8 @@ const GOLD = '#9E7F57';
 const GOLD_DEEP = '#8B6E49';
 
 const NEXT_LABEL = { nl: 'Volgende', en: 'Next', fr: 'Suivant' } as const;
+
+const EDIT_LABEL = { nl: 'Wijzig', en: 'Edit', fr: 'Modifier' } as const;
 
 // One easing for the whole flow: a quick start that settles softly.
 const EASE_OUT = [0.22, 1, 0.36, 1] as const;
@@ -135,7 +138,8 @@ function CarvedArch({ side }: { side: 'left' | 'right' }) {
 
 // Small centred label over a group of dish cards ("Populair" / "Alle gerechten"),
 // in the builder's uppercase-tracked gold style.
-function DishGroupHeading({ id, star = false, children }: { id: string; star?: boolean; children: ReactNode }) {
+function DishGroupHeading({ id, star = false, plain = false, children }: { id: string; star?: boolean; plain?: boolean; children: ReactNode }) {
+  if (plain) return <h4 id={id} className={`mb-3 ${flowUi.heading}`}>{children}</h4>;
   return (
     <div className="mb-5 sm:mb-7 flex items-center justify-center gap-3 sm:gap-4">
       <span className="h-px w-10 sm:w-16 bg-gradient-to-r from-transparent to-[#C19A5B]/70" aria-hidden="true" />
@@ -274,6 +278,15 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // Mobile full-screen focused flow
   const [isDesktop, setIsDesktop] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // The step views are only ever mounted once: inline on desktop, or in the
+  // full-screen flow below 1024px, which has its own look (see flow/FlowKit).
+  const mobileFlow = !isDesktop;
+  const stepPad = mobileFlow ? '' : 'py-2 sm:py-6';
+  // Photo header scrolled away: the flow's top bar turns solid.
+  const [barSolid, setBarSolid] = useState(false);
+  // Step opened with "Wijzig" from the review; finishing it returns there.
+  const [editStep, setEditStep] = useState<FlowStep | null>(null);
+  const returnToReviewRef = useRef(false);
   const mobileScrollRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   // Latest-value refs so stable callbacks/listeners avoid stale closures.
@@ -314,7 +327,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     const onKey = (event: KeyboardEvent) => {
       // A collection viewer has its own Escape handler and lives in a separate portal.
       const flow = mobileScrollRef.current?.parentElement;
-      if (event.key === 'Escape' && !event.defaultPrevented && flow?.contains(event.target as Node)) {
+      if (event.key === 'Escape' && !event.defaultPrevented && (event.target === document.body || flow?.contains(event.target as Node))) {
         setMobileOpen(false);
       }
     };
@@ -873,6 +886,26 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     return true;
   };
 
+  // Everything the review needs. A step edited from the review goes straight
+  // back there, unless the edit left a gap (e.g. a men's menu switched on).
+  const selectionComplete =
+    selectedEventType !== null &&
+    selectedDate !== '' &&
+    (locationUnknown || selectedLocation !== null) &&
+    selectedItems.length > 0 &&
+    starterTemp !== null &&
+    isDecorationComplete(decoration) &&
+    (!splitOn || (menItems.length > 0 && starterTempMen !== null && isDecorationComplete(decorationMen)));
+  const returnToReview = editStep === currentStep && selectionComplete;
+  useEffect(() => {
+    returnToReviewRef.current = returnToReview;
+  }, [returnToReview]);
+  const editFromReview = (step: FlowStep, comeBack = true) => {
+    setEditStep(comeBack ? step : null);
+    setCurrentStep(step);
+    scrollToBuilder();
+  };
+
   // "Volgende" gives one soft pulse the moment it becomes available — a quiet
   // cue that the step is complete. Not on mount, only on the change.
   const canNextNow = canProceedToNextStep();
@@ -909,6 +942,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       // On mobile the flow scrolls its own container.
       if (mobileScrollRef.current) {
         mobileScrollRef.current.scrollTo({ top: 0, behavior: 'instant' });
+        setBarSolid(false);
         return;
       }
       // On desktop, anchor on the step tabs just under the fixed header — but
@@ -925,7 +959,9 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
 
   const handleNextStep = useCallback(() => {
     if (canProceedToNextStep() && currentStep < TOTAL_STEPS) {
-      setCurrentStep((s) => (s + 1) as FlowStep);
+      const toReview = returnToReviewRef.current;
+      setCurrentStep((s) => (toReview ? REVIEW_STEP : ((s + 1) as FlowStep)));
+      setEditStep(null);
       scrollToBuilder();
     }
     // handleNextStep captures canProceedToNextStep from its creating render, so
@@ -944,9 +980,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   // Advance to the next step regardless of the (just-set) validation — used by
   // the auto-advance selections below, where the new choice is always valid.
   const advanceStep = useCallback(() => {
-    setCurrentStep((s) => (s < TOTAL_STEPS ? ((s + 1) as FlowStep) : s));
+    const toReview = returnToReviewRef.current;
+    setCurrentStep((s) => (toReview ? REVIEW_STEP : s < TOTAL_STEPS ? ((s + 1) as FlowStep) : s));
+    setEditStep(null);
     scrollToBuilder();
-  }, [scrollToBuilder, TOTAL_STEPS]);
+  }, [scrollToBuilder, TOTAL_STEPS, REVIEW_STEP]);
 
   // Auto-advance after a short confirmation pause — but only if the visitor is
   // still on the step the choice was made on (a quick manual "Volgende" in the
@@ -1086,7 +1124,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   }));
 
   // The Next button names the step it leads to.
-  const nextLabel = currentStep < TOTAL_STEPS ? stepLabels[currentStep].label : '';
+  const nextLabel =
+    currentStep < TOTAL_STEPS ? stepLabels[returnToReview ? REVIEW_STEP - 1 : currentStep].label : '';
 
   // Short service summary line for the review screen.
   const serviceSummary = (() => {
@@ -1180,6 +1219,44 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     const active = groups.find((x) => x.g === activeGroup) ?? groups[0];
     const other = groups.find((x) => x.g !== activeGroup) ?? groups[1];
     const groupWord = t(`menuBuilder.guestCount.${active.g === 'women' ? 'womenWord' : 'menWord'}`);
+    if (mobileFlow) {
+      return (
+        <div>
+          <div role="tablist" aria-label={ariaLabel} className="grid grid-cols-2">
+            {groups.map(({ g, label, count }) => {
+              const isActive = g === activeGroup;
+              const b = badge(g);
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setActiveGroup(g)}
+                  className={`flex min-h-[52px] items-center justify-center gap-2 border-b-2 px-1 text-[17px] transition-colors duration-200 ${flowUi.focus} ${
+                    isActive ? 'border-[#a47c3e] text-[#1f1f1f]' : 'border-[#e2d6c0] text-[#6c655b]'
+                  }`}
+                >
+                  <span>{label} {count}</span>
+                  <span className={`text-[14px] tabular-nums ${b.filled ? 'text-[#7d5f31]' : 'text-[#6c655b]'}`}>{b.text}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 pt-2">
+            <span className={flowUi.meta}>
+              {t('menuBuilder.split.choosingFor').replace('{group}', groupWord).replace('{count}', String(active.count))}
+            </span>
+            {canCopy && (
+              <button type="button" onClick={onCopy} className={`inline-flex min-h-11 items-center gap-1.5 text-[15px] text-[#7d5f31] ${flowUi.focus}`}>
+                <Copy className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                {t(other.g === 'women' ? 'menuBuilder.split.copyFromWomen' : 'menuBuilder.split.copyFromMen')}
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex flex-col items-center gap-3 pt-2">
         <div
@@ -1253,20 +1330,258 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
     );
   };
 
+  // ---- Mobile flow: photo header --------------------------------------------
+  // The header states the current answer, and falls back to the question.
+  const eventName = selectedEventType ? t(`menuBuilder.eventType.types.${selectedEventType}.name`) : '';
+  const dateLong = (opts: Intl.DateTimeFormatOptions) =>
+    selectedDate ? new Date(selectedDate + 'T00:00:00').toLocaleDateString(localeTag, opts) : '';
+  const venueText = locationUnknown ? t('menuBuilder.location.unknownShort') : selectedLocation?.label ?? '';
+  const capitalise = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
+  const eventImage = FLOW_EVENT_IMAGES[selectedEventType ?? 'wedding'];
+  const mobileHero = ((): Parameters<typeof FlowHero>[0] => {
+    const question = (key: string) => ({
+      title: t(`menuBuilder.${key}.title`),
+      subtitle: t(`menuBuilder.${key}.subtitle`),
+    });
+    switch (currentDef.kind) {
+      case 'event':
+        return {
+          image: eventImage,
+          tall: true,
+          ...(selectedEventType
+            ? { title: eventName, subtitle: t(`menuBuilder.eventType.types.${selectedEventType}.description`) }
+            : question('eventType')),
+        };
+      case 'date':
+        return {
+          image: '/gallery/g-04.jpg',
+          ...(selectedDate
+            ? {
+                title: dateLong({ day: 'numeric', month: 'long', year: 'numeric' }),
+                subtitle: capitalise(dateLong({ weekday: 'long' })),
+              }
+            : question('datePicker')),
+        };
+      case 'location': {
+        const [name, ...rest] = (selectedLocation?.label ?? '').split(',');
+        return {
+          image: '/gallery/g-39.jpg',
+          ...(locationUnknown
+            ? { title: t('menuBuilder.location.unknownShort') }
+            : selectedLocation
+            ? { title: name, subtitle: rest.join(',').trim() }
+            : question('location')),
+        };
+      }
+      case 'guests':
+        return {
+          image: '/gallery/g-20.jpg',
+          position: '50% 60%',
+          tall: true,
+          big: true,
+          title: <RollingNumber value={guestCount} />,
+          subtitle: t('menuBuilder.guestCount.guests').toLowerCase(),
+        };
+      case 'starterTemp':
+        return { image: '/gallery/g-40.jpg', position: '50% 70%', ...question('starterTemp') };
+      case 'menu': {
+        const cat = currentDef.category!;
+        const image = { appetizer: '/gallery/g-23.jpg', starter: '/gallery/g-24.jpg', main: '/gallery/g-14.jpg', dessert: '/gallery/g-21.jpg' }[cat];
+        const names = activeItems.filter((i) => i.category === cat).map((i) => i.name);
+        return {
+          image,
+          title: t(`menuBuilder.categories.${cat}`),
+          subtitle: names.length ? names.join(', ') : cat === 'appetizer' ? t('menuBuilder.hapjes.choose') : undefined,
+        };
+      }
+      case 'service':
+        return { image: '/gallery/g-18.jpg', position: '50% 22%', tall: true, ...question('extras') };
+      case 'decor': {
+        const chosen = isMenActive ? decorationMen : decoration;
+        return {
+          image: chosen ? `/images/decorations/${chosen}.jpg` : '/gallery/g-05.jpg',
+          ...(chosen
+            ? { title: t(`menuBuilder.decoration.collections.${chosen}.name`), subtitle: t('menuBuilder.decoration.subtitle') }
+            : question('decoration')),
+        };
+      }
+      case 'time':
+        return {
+          image: '/gallery/g-06.jpg',
+          tall: true,
+          ...(eventStart && eventEnd
+            ? { title: `${eventStart} – ${eventEnd}`, subtitle: foodTime ? `${t('menuBuilder.eventTime.foodLabel')} ${foodTime}` : undefined }
+            : question('eventTime')),
+        };
+      default:
+        return {
+          image: eventImage,
+          tall: true,
+          title: eventName || t('menuBuilder.review.title'),
+          subtitle: [capitalise(dateLong({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })), venueText].filter(Boolean).join(', '),
+        };
+    }
+  })();
+
+  // ---- Mobile flow: warm or cold starter --------------------------------------
+  const renderMobileStarterTemp = () => (
+    <motion.div key="step-startertemp" {...stepMotion}>
+      {splitOn &&
+        renderGroupSwitch({
+          badge: (g) => {
+            const temp = g === 'men' ? starterTempMen : starterTemp;
+            return { text: temp ? t(`menuBuilder.starterTemp.${temp}.name`) : '–', filled: temp != null };
+          },
+          canCopy: (isMenActive ? starterTemp : starterTempMen) != null && starterTemp !== starterTempMen,
+          onCopy: copyStarterTempFromOther,
+        })}
+      {([
+        { temp: 'hot' as StarterTemp, image: '/images/dishes/lila-hermitage-kippastilla.jpg' },
+        { temp: 'cold' as StarterTemp, image: '/images/dishes/lila-luxe-saladismo.jpg' },
+      ]).map(({ temp, image }) => {
+        const on = activeStarterTemp === temp;
+        const otherHas = splitOn && (isMenActive ? starterTemp : starterTempMen) === temp;
+        return (
+          <button
+            key={temp}
+            type="button"
+            aria-pressed={on}
+            onClick={() => handleStarterTempSelect(temp)}
+            className={`flex w-full items-center gap-4 py-4 text-left ${flowUi.row} ${flowUi.focus}`}
+          >
+            <span className="relative h-[116px] w-[104px] shrink-0 overflow-hidden rounded-[3px] bg-[#33231c]">
+              <Image src={image} alt="" fill sizes="128px" className="object-cover" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={`block ${flowUi.heading}`}>{t(`menuBuilder.starterTemp.${temp}.name`)}</span>
+              <span className={`mt-1 block ${flowUi.meta}`}>{t(`menuBuilder.starterTemp.${temp}.description`)}</span>
+              {otherHas && <span className="mt-1.5 block text-[14px] text-[#7d5f31]">{otherHint.label}</span>}
+            </span>
+            <FlowMark on={on} />
+          </button>
+        );
+      })}
+    </motion.div>
+  );
+
+  // ---- Mobile flow: review ------------------------------------------------------
+  const renderMobileReview = () => {
+    const stepOf = (kind: StepKind) => STEP_DEFS.find((d) => d.kind === kind)!.step;
+    const dishPrice = (item: MenuItem) =>
+      item.included
+        ? t('menuBuilder.review.included')
+        : item.flatFee
+        ? `${formatEuro(item.surcharge)} ${t('menuBuilder.review.flatFee')}`
+        : `+${formatEuro(item.surcharge)}`;
+    const menus = splitOn
+      ? [
+          { key: 'women', label: `${t('menuBuilder.split.women')} (${womenCount})`, items: [...pricedSelectedItems].sort(byCourse) },
+          { key: 'men', label: `${t('menuBuilder.split.men')} (${menCount})`, items: [...pricedMenItems].sort(byCourse) },
+        ]
+      : [{ key: 'all', label: '', items: [...pricedSelectedItems].sort(byCourse) }];
+    const row = (label: string, step: FlowStep, body: ReactNode, comeBack = true) => (
+      <div className={`py-4 ${flowUi.row}`}>
+        <div className="flex items-start justify-between gap-4">
+          <p className={flowUi.meta}>{label}</p>
+          <button
+            type="button"
+            onClick={() => editFromReview(step, comeBack)}
+            aria-label={`${EDIT_LABEL[lang]}: ${label}`}
+            className={`-my-3 -mr-2 flex min-h-11 items-center px-2 text-[15px] text-[#7d5f31] ${flowUi.focus}`}
+          >
+            {EDIT_LABEL[lang]}
+          </button>
+        </div>
+        <div className="mt-0.5 text-[17px] leading-snug text-[#1f1f1f]">{body}</div>
+      </div>
+    );
+    return (
+      <div>
+        {row(t('menuBuilder.review.eventLabel'), stepOf('event'), eventName)}
+        {row(
+          t('menuBuilder.review.eventDateLabel'),
+          stepOf('date'),
+          capitalise(dateLong({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
+        )}
+        {row(
+          t('menuBuilder.review.locationLabel'),
+          stepOf('location'),
+          <>
+            {venueText || '—'}
+            <span className={`block ${flowUi.meta}`}>
+              {t('menuBuilder.review.transportLabel')}: {locationUnknown ? t('menuBuilder.location.onRequest') : formatEuro(transportFee)}
+            </span>
+          </>
+        )}
+        {row(
+          t('menuBuilder.review.guestsLabel'),
+          stepOf('guests'),
+          <>
+            {guestCount}
+            <span className={`block ${flowUi.meta}`}>
+              {womenCount} {t('menuBuilder.guestCount.womenWord')}, {menCount} {t('menuBuilder.guestCount.menWord')}
+            </span>
+          </>
+        )}
+        {row(
+          t('menuBuilder.review.menuSelectionLabel'),
+          stepOf('menu'),
+          <div className="space-y-4 pt-1">
+            {menus.map((m) => (
+              <div key={m.key} className="space-y-2">
+                {m.label && <p className="text-[15px] text-[#7d5f31]">{m.label}</p>}
+                {m.items.map((item) => (
+                  <div key={item.id} className="flex items-baseline justify-between gap-4">
+                    <span className="min-w-0 flex-1">{item.name}</span>
+                    <span className={`shrink-0 ${flowUi.meta}`}>{dishPrice(item)}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>,
+          false
+        )}
+        {row(
+          t('menuBuilder.review.serviceLabel'),
+          stepOf('service'),
+          <ul className="space-y-1">
+            {serviceSummary.split(' · ').map((part) => (
+              <li key={part}>{part}</li>
+            ))}
+          </ul>
+        )}
+        {row(
+          t('menuBuilder.review.decorationLabel'),
+          stepOf('decor'),
+          decorationLines.length ? decorationLines.map((line) => <p key={line}>{line}</p>) : t('menuBuilder.decoration.noneSelected')
+        )}
+        {timesSummary &&
+          row(t('menuBuilder.eventTime.title'), stepOf('time'), timesSummary.split(' · ').map((part) => <p key={part}>{part}</p>))}
+
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 pt-6">
+          <p className="text-[17px] text-[#1f1f1f]">{t('menuBuilder.review.estimatedTotal')}</p>
+          <p className="font-serif text-[36px] leading-none text-[#1f1f1f]">{totalPrice != null ? `€${totalPrice.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '…'}</p>
+        </div>
+        <p className={`mt-3 ${flowUi.meta}`}>{fillPriceText(t('menuBuilder.review.priceDisclaimer'), lang, prices)}</p>
+      </div>
+    );
+  };
+
   // ---- Step content (shared by desktop inline layout and mobile flow) -------
   const renderStepContent = () => (
     <>
       {/* Step 1: Event Type Selection */}
       {currentStep === 1 && (
         <motion.div key="step-1" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <EventTypeSelector selectedEventType={selectedEventType} onEventTypeChange={handleEventTypeSelect} />
           </div>
         </motion.div>
       )}
 
       {/* Step: Starter temperature — warm of koud */}
-      {currentDef.kind === 'starterTemp' && (
+      {currentDef.kind === 'starterTemp' && mobileFlow && renderMobileStarterTemp()}
+      {currentDef.kind === 'starterTemp' && !mobileFlow && (
         <motion.div key="step-startertemp" {...stepMotion}>
           <div className="space-y-8 sm:space-y-12 py-2 sm:py-6">
             <div className="text-center">
@@ -1358,8 +1673,8 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
         <motion.div key={`menu-${activeMenuCategory}`} {...stepMotion}>
           <div>
             {/* Course title */}
-            <div className="text-center space-y-4 mb-8 sm:mb-10">
-              <StepTitle>{t(`menuBuilder.categories.${activeMenuCategory}`)}</StepTitle>
+            <div className={mobileFlow ? 'mb-5 space-y-3 empty:hidden' : 'text-center space-y-4 mb-8 sm:mb-10'}>
+              {!mobileFlow && <StepTitle>{t(`menuBuilder.categories.${activeMenuCategory}`)}</StepTitle>}
               {splitOn &&
                 (() => {
                   const cat = activeMenuCategory;
@@ -1377,7 +1692,15 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     onCopy: copyFromOtherGroup,
                   });
                 })()}
-              {activeMenuCategory === 'appetizer' && (
+              {activeMenuCategory === 'appetizer' && mobileFlow && (
+                <div className="flex items-center justify-between gap-4">
+                  <p className={`first-letter:uppercase ${flowUi.meta}`}>{t('menuBuilder.hapjes.included')}</p>
+                  <p className="shrink-0 text-[15px] text-[#7d5f31]" aria-live="polite">
+                    {t('menuBuilder.hapjes.counter').replace('{count}', String(appetizerCount))}
+                  </p>
+                </div>
+              )}
+              {activeMenuCategory === 'appetizer' && !mobileFlow && (
                 <div className="flex flex-col items-center gap-2.5 pt-1">
                   <p className="text-sm text-[#6c655b] font-light">
                     <span className="text-[#1f1f1f]">{t('menuBuilder.hapjes.choose')}</span>
@@ -1414,7 +1737,29 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
             </div>
 
             {/* Sub-Category Selector (hidden when there's only one option) */}
-            {activeSubCategories.length > 1 && (
+            {activeSubCategories.length > 1 && mobileFlow && (
+              <div className="-mx-5 mb-5 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b border-[#e2d6c0] scrollbar-hide">
+                <div className="flex w-max min-w-full gap-6 px-5">
+                  {activeSubCategories.map((sub) => {
+                    const on = selectedSubCategory === sub;
+                    return (
+                      <button
+                        key={sub}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setSelectedSubCategory(on ? null : sub)}
+                        className={`min-h-12 whitespace-nowrap border-b-2 text-[17px] transition-colors duration-200 ${flowUi.focus} ${
+                          on ? 'border-[#a47c3e] text-[#1f1f1f]' : 'border-transparent text-[#6c655b]'
+                        }`}
+                      >
+                        {t(`menuBuilder.subCategories.${sub}`)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {activeSubCategories.length > 1 && !mobileFlow && (
               <div className="mb-8 sm:mb-12">
                 <div className="overflow-x-auto scrollbar-hide -mx-4 px-4 sm:mx-0 sm:px-0 sm:overflow-visible">
                   <div className="flex sm:justify-center gap-2 sm:gap-4 min-w-max sm:min-w-0">
@@ -1447,10 +1792,10 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
             {/* Populair: admin-picked dishes for this course, above the regular list */}
             {popularItems.length > 0 && (
               <section aria-labelledby="menu-popular-heading" className="mb-10 sm:mb-14">
-                <DishGroupHeading id="menu-popular-heading" star>
+                <DishGroupHeading id="menu-popular-heading" star plain={mobileFlow}>
                   {t('menuBuilder.popularGroup')}
                 </DishGroupHeading>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
+                <div className={`grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8${mobileFlow ? ' -mx-1 sm:mx-0' : ''}`}>
                   {popularItems.map((item, index) => (
                     <motion.div
                       key={`popular-${item.id}`}
@@ -1470,11 +1815,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               </section>
             )}
             {popularItems.length > 0 && (
-              <DishGroupHeading id="menu-all-heading">{t('menuBuilder.allDishesGroup')}</DishGroupHeading>
+              <DishGroupHeading id="menu-all-heading" plain={mobileFlow}>{t('menuBuilder.allDishesGroup')}</DishGroupHeading>
             )}
 
             {/* Menu Items Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
+            <div className={`grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8${mobileFlow ? ' -mx-1 sm:mx-0' : ''}`}>
               <AnimatePresence mode="popLayout" initial={false}>
                 {filteredItems.map((item, index) => (
                   <motion.div
@@ -1497,7 +1842,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
               </AnimatePresence>
             </div>
 
-            <p className="mt-8 text-center text-[10px] tracking-[0.12em] text-[#a89e8d] font-light italic">
+            <p className={mobileFlow ? `mt-6 ${flowUi.meta}` : 'mt-8 text-center text-[10px] tracking-[0.12em] text-[#a89e8d] font-light italic'}>
               {t('menuBuilder.imageDisclaimer')}
             </p>
           </div>
@@ -1507,7 +1852,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Guest Count */}
       {currentDef.kind === 'guests' && (
         <motion.div key="step-3" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <GuestCountSelector
               guestCount={guestCount}
               onGuestCountChange={handleGuestPreset}
@@ -1525,7 +1870,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Service (included + luxe upgrades) */}
       {currentDef.kind === 'service' && (
         <motion.div key="step-4" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <ServiceSelector
               coffeeLuxe={coffeeLuxe}
               cookiesLuxe={cookiesLuxe}
@@ -1547,7 +1892,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Decoration */}
       {currentDef.kind === 'decor' && (
         <motion.div key="step-5" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <DecorationSelector
               selection={isMenActive ? decorationMen : decoration}
               onSelect={selectDecoration}
@@ -1575,7 +1920,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Date */}
       {currentDef.kind === 'date' && (
         <motion.div key="step-date" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <DatePickerSelector selectedDate={selectedDate} onDateChange={handleDateSelect} />
           </div>
         </motion.div>
@@ -1584,7 +1929,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Event timing — start / food served / end */}
       {currentDef.kind === 'time' && (
         <motion.div key="step-time" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <EventTimeSelector
               eventStart={eventStart}
               eventEnd={eventEnd}
@@ -1600,7 +1945,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Location (venue → transport cost) */}
       {currentDef.kind === 'location' && (
         <motion.div key="step-location" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <LocationSelector
               selectedLocation={selectedLocation}
               onLocationChange={handleLocationSelect}
@@ -1614,14 +1959,19 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
       {/* Step: Review (summary + PDF + scheduling) */}
       {currentDef.kind === 'review' && (
         <motion.div key="step-review" {...stepMotion}>
-          <div className="py-2 sm:py-6">
+          <div className={stepPad}>
             <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
                 <div className="max-w-3xl mx-auto space-y-6 sm:space-y-8">
+                  {!mobileFlow && (
                   <div className="text-center space-y-4">
                     <StepTitle>{t('menuBuilder.review.title')}</StepTitle>
                   </div>
+                  )}
+
+                  {mobileFlow && renderMobileReview()}
 
                   {/* Summary Card */}
+                  {!mobileFlow && (
                   <div className="relative overflow-hidden border border-[#dfd2ba] p-4 sm:p-8 text-left space-y-4 sm:space-y-6 bg-gradient-to-br from-[#fdfbf7] to-[#f6f1e8] rounded-[3px] shadow-[0_20px_52px_-24px_rgba(80,60,30,0.36)]">
                     <DecorStar className="pointer-events-none absolute -top-7 -right-7 w-32 h-32 text-[#C19A5B]/[0.05]" />
 
@@ -1805,6 +2155,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                       </p>
                     </div>
                   </div>
+                  )}
 
                   {/* Download PDF Button */}
                   <motion.button
@@ -1812,9 +2163,11 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     whileTap={{ scale: 0.98 }}
                     transition={{ type: 'spring', stiffness: 320, damping: 22 }}
                     onClick={handleDownloadPDF}
-                    className="group/dl relative w-full sm:w-auto sm:mx-auto flex justify-center items-center gap-2.5 min-h-[56px] px-10 sm:px-16 text-xs sm:text-sm uppercase tracking-[0.2em] sm:tracking-[0.3em] text-[#1f1f1f] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] rounded-[3px] shadow-[0_16px_38px_-14px_rgba(193,154,91,0.75)] hover:shadow-[0_22px_50px_-14px_rgba(193,154,91,0.9)] transition-shadow duration-300 overflow-hidden"
+                    className={mobileFlow
+                      ? `relative flex min-h-[56px] w-full items-center justify-center gap-2.5 rounded-[4px] border border-[#c9b58f] px-4 text-[16px] text-[#1f1f1f] ${flowUi.focus}`
+                      : 'group/dl relative w-full sm:w-auto sm:mx-auto flex justify-center items-center gap-2.5 min-h-[56px] px-10 sm:px-16 text-xs sm:text-sm uppercase tracking-[0.2em] sm:tracking-[0.3em] text-[#1f1f1f] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] rounded-[3px] shadow-[0_16px_38px_-14px_rgba(193,154,91,0.75)] hover:shadow-[0_22px_50px_-14px_rgba(193,154,91,0.9)] transition-shadow duration-300 overflow-hidden'}
                   >
-                    <span className="pointer-events-none absolute inset-[5px] rounded-[2px] border border-white/30" />
+                    {!mobileFlow && <span className="pointer-events-none absolute inset-[5px] rounded-[2px] border border-white/30" />}
                     <svg className="relative w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
@@ -2007,31 +2360,51 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                   aria-label={t('menuBuilder.title')}
                   className="fixed inset-0 z-[80] flex h-dvh flex-col bg-[#f7f3ec] [overflow-wrap:anywhere]"
                 >
-                  {/* Sticky top bar */}
-                  <div className="shrink-0 bg-[#f7f3ec]/95 backdrop-blur-sm border-b border-[#e3d7c1] px-4 pt-[max(0.25rem,env(safe-area-inset-top))] pb-1">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="flex items-baseline gap-1.5" aria-live="polite">
-                        <span className="font-serif text-xl leading-none text-[#C19A5B]">{String(currentStep).padStart(2, '0')}</span>
-                        <span className="text-xs tracking-[0.08em] text-[#695c48]">/ {String(TOTAL_STEPS).padStart(2, '0')} · {stepLabels[currentStep - 1].label}{splitOn && (activeMenuCategory || currentDef.kind === 'starterTemp' || currentDef.kind === 'decor') ? ` · ${t(`menuBuilder.split.${activeGroup}`)}` : ''}</span>
-                      </span>
+                  {/* Top bar over the photo header; solid once the photo has scrolled away */}
+                  <div
+                    className={`absolute inset-x-0 top-0 z-20 px-5 pt-[max(0.25rem,env(safe-area-inset-top))] text-white transition-colors duration-300 ${barSolid ? 'bg-[#33231c]' : ''}`}
+                  >
+                    <div className="grid grid-cols-[44px_1fr_44px] items-center">
+                      {currentStep > 1 ? (
+                        <button
+                          type="button"
+                          onClick={handlePrevStep}
+                          aria-label={t('menuBuilder.buttons.back')}
+                          className="-ml-3 flex h-12 w-11 items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-[#dcb673]"
+                        >
+                          <ChevronLeft className="h-6 w-6" strokeWidth={1.5} />
+                        </button>
+                      ) : (
+                        <Image src="/logo-mark.png" alt="" width={20} height={36} className="h-9 w-auto" />
+                      )}
+                      <p className="text-center text-[15px] leading-tight" aria-live="polite">
+                        {stepLabels[currentStep - 1].label}
+                        {splitOn && (activeMenuCategory || currentDef.kind === 'starterTemp' || currentDef.kind === 'decor')
+                          ? `, ${t(`menuBuilder.split.${activeGroup}`).toLowerCase()}`
+                          : ''}
+                        <span className="sr-only"> {currentStep} / {TOTAL_STEPS}</span>
+                      </p>
                       <button
+                        type="button"
                         onClick={() => setMobileOpen(false)}
                         aria-label={{ nl: 'Sluiten', en: 'Close', fr: 'Fermer' }[lang]}
-                        className="flex items-center justify-center w-11 h-11 shrink-0 rounded-full text-[#6c655b] active:bg-[#1f1f1f] active:text-white transition-colors"
+                        className="-mr-3 flex h-12 w-11 items-center justify-center justify-self-end outline-none focus-visible:ring-2 focus-visible:ring-[#dcb673]"
                       >
-                        <X className="w-4 h-4" />
+                        <X className="h-6 w-6" strokeWidth={1.5} />
                       </button>
                     </div>
-                    <div className="-mx-0.5 flex">
+                    {/* One thin line; earlier steps stay tappable */}
+                    <div className="flex">
                       {stepLabels.map((s) => (
                         <button
                           key={s.step}
+                          type="button"
                           onClick={() => { setCurrentStep(s.step as FlowStep); scrollToBuilder(); }}
                           disabled={s.step >= currentStep}
                           aria-label={s.label}
-                          className="h-6 flex-1 px-0.5 py-2.5"
+                          className="h-6 flex-1 pb-4 pt-1.5"
                         >
-                          <span className={`block h-full rounded-full transition-colors ${s.step <= currentStep ? 'bg-[#b78b48]' : 'bg-[#e7ddcb]'}`} />
+                          <span className={`block h-[2px] transition-colors duration-300 ${s.step <= currentStep ? 'bg-[#dcb673]' : 'bg-white/35'}`} />
                         </button>
                       ))}
                     </div>
@@ -2043,50 +2416,62 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
                     ref={mobileScrollRef}
                     tabIndex={-1}
                     data-lenis-prevent
-                    className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 outline-none sm:px-8 [-webkit-overflow-scrolling:touch]"
+                    onScroll={(e) => {
+                      const hero = e.currentTarget.firstElementChild as HTMLElement | null;
+                      setBarSolid(e.currentTarget.scrollTop > (hero?.offsetHeight ?? 250) - 84);
+                    }}
+                    className="flex-1 overflow-y-auto overscroll-contain outline-none [-webkit-overflow-scrolling:touch]"
                   >
-                    {renderStepContent()}
+                    <FlowHero {...mobileHero} />
+                    <div className="px-5 pb-8 pt-4 sm:px-8">
+                      <FlowMobileProvider value={true}>{renderStepContent()}</FlowMobileProvider>
+                    </div>
                   </div>
 
-                  {/* Sticky bottom bar */}
-                  <div className="shrink-0 bg-white border-t border-[#e3d7c1] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-12px_30px_-18px_rgba(80,60,30,0.4)]">
+                  {/* Bottom bar */}
+                  <div className="shrink-0 border-t border-[#e2d6c0] bg-[#f7f3ec] px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     {getValidationMessage() && (
-                      <p className="mb-2 text-center text-xs text-[#815f33]">{getValidationMessage()}</p>
+                      <p className="mb-2 text-center text-[14px] text-[#7d5f31]">{getValidationMessage()}</p>
                     )}
                     {showLiveTotal && (
-                      <p className="mb-2 flex items-baseline justify-center gap-2 text-sm text-[#695c48]">
+                      <p className="mb-2.5 flex items-baseline justify-between text-[15px] text-[#6c655b]">
                         {t('menuBuilder.review.startingFrom')}
-                        <span className="font-serif text-lg leading-tight text-[#1f1f1f]">
+                        <span className="font-serif text-[20px] leading-tight text-[#1f1f1f]">
                           {totalPrice != null ? <AnimatedTotal value={totalPrice} format={formatTotalCompact} /> : '…'}
                         </span>
                       </p>
                     )}
-                    <div className="flex items-stretch gap-3">
-                      <button
-                        onClick={handlePrevStep}
-                        disabled={currentStep === 1}
-                        className="min-h-12 shrink-0 rounded-sm border border-[#665747] px-4 text-xs uppercase tracking-[0.12em] active:bg-[#f5efe5] disabled:border-[#e6ddd0] disabled:text-[#998b79]"
-                      >
-                        {t('menuBuilder.buttons.back')}
-                      </button>
-
+                    <div className="flex items-stretch gap-2.5">
+                      {currentStep > 1 && (
+                        <button
+                          type="button"
+                          onClick={handlePrevStep}
+                          aria-label={t('menuBuilder.buttons.back')}
+                          className={`flex w-14 shrink-0 items-center justify-center rounded-[4px] border border-[#c9b58f] text-[#1f1f1f] active:bg-[#efe6d6] ${flowUi.focus}`}
+                        >
+                          <ChevronLeft className="h-5 w-5" strokeWidth={1.5} />
+                        </button>
+                      )}
                       {currentStep < TOTAL_STEPS ? (
                         <button
+                          type="button"
                           onClick={handleNextStep}
                           disabled={!canProceedToNextStep()}
-                          className={`min-h-12 flex-1 justify-center px-2 rounded-sm border text-xs uppercase tracking-[0.1em] font-medium flex items-center gap-2 transition-colors ${
-                            canProceedToNextStep() ? 'text-white bg-[#9E7F57] border-[#9E7F57] active:bg-[#8B6E49]' : 'text-[#877968] border-[#e6ddd0] bg-[#f0ebe3]'
+                          className={`relative flex min-h-14 flex-1 items-center justify-center gap-3 rounded-[4px] px-3 text-[13px] font-medium uppercase tracking-[0.14em] transition-colors ${flowUi.focus} ${
+                            canProceedToNextStep()
+                              ? 'bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[#1f1f1f] active:brightness-95'
+                              : 'bg-[#e9e0cf] text-[#766a58]'
                           }`}
                         >
+                          <span aria-hidden="true" className="pointer-events-none absolute inset-[5px] rounded-[2px] border border-white/40" />
                           {nextLabel}
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                          </svg>
+                          <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
                         </button>
                       ) : (
                         <button
+                          type="button"
                           onClick={() => setMobileOpen(false)}
-                          className="flex-1 min-h-12 px-2 rounded-sm border border-[#1f1f1f] text-[#1f1f1f] text-xs uppercase tracking-[0.18em] font-medium active:bg-[#1f1f1f] active:text-white transition-colors"
+                          className={`min-h-14 flex-1 rounded-[4px] border border-[#33231c] px-3 text-[13px] font-medium uppercase tracking-[0.14em] text-[#33231c] active:bg-[#33231c] active:text-[#f0d6a6] ${flowUi.focus}`}
                         >
                           {t('menuBuilder.buttons.done')}
                         </button>

@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { Check } from 'lucide-react';
 import { useLanguage } from './LanguageProvider';
 import { StepHeader } from './MenuDecor';
+import { FLOW_EVENT_IMAGES, FlowMark, flow, useFlowMobile } from './flow/FlowKit';
 
 export type EventType = 'wedding' | 'engagement' | 'henna' | 'birth' | 'other';
 
@@ -27,8 +28,36 @@ interface EventTypeSelectorProps {
 
 function EventTypeSelector({ selectedEventType, onEventTypeChange }: EventTypeSelectorProps) {
   const { t } = useLanguage();
+  const mobile = useFlowMobile();
 
   const eventTypeIds: EventType[] = ['wedding', 'engagement', 'henna', 'birth', 'other'];
+
+  if (mobile) {
+    return (
+      <div className="pt-2">
+        {eventTypeIds.map((id) => {
+          const isSelected = selectedEventType === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onEventTypeChange(id)}
+              aria-pressed={isSelected}
+              className={`flex w-full items-center gap-4 py-[11px] text-left transition-opacity active:opacity-70 ${flow.row} ${flow.focus}`}
+            >
+              <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[3px] bg-[#e2d6c0]">
+                <Image src={FLOW_EVENT_IMAGES[id]} alt="" fill sizes="56px" className="object-cover" />
+              </span>
+              <span className={`min-w-0 flex-1 break-words ${flow.name}`}>
+                {t(`menuBuilder.eventType.types.${id}.name`)}
+              </span>
+              <FlowMark on={isSelected} />
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5 sm:space-y-9">

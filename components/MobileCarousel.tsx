@@ -22,7 +22,7 @@ export default function MobileCarousel({ children, label }: { children: ReactNod
           const step = stride(currentTarget);
           if (step > 0) setActive(Math.round(currentTarget.scrollLeft / step));
         }}
-        className="scrollbar-hide flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain px-[max(7vw,calc(50%-13rem))] [&>*]:w-full [&>*]:shrink-0 [&>*]:snap-center"
+        className="scrollbar-hide flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-[max(7vw,calc(50%-13rem))] [&>*]:w-full [&>*]:shrink-0 [&>*]:snap-center"
       >
         {children}
       </div>

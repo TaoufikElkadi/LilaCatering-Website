@@ -170,7 +170,10 @@ const NIGHT_ENDS_HOUR = 8;
  * from 18:00 to 01:00 only takes the day it starts; all-day events take every day.
  */
 function datesSpanned(ev: ParsedEvent): string[] {
-  const firstDate = todayInZone(OFFICE_TIMEZONE, new Date(ev.start));
+  // All-day events are parsed as UTC midnights: read them back in UTC, or they
+  // would run an hour or two into the next day.
+  const zone = ev.allDay ? 'UTC' : OFFICE_TIMEZONE;
+  const firstDate = todayInZone(zone, new Date(ev.start));
   // DTEND is exclusive, so the last covered instant is end - 1ms.
   let lastMs = Math.max(ev.end - 1, ev.start);
   if (!ev.allDay) {
@@ -179,7 +182,7 @@ function datesSpanned(ev: ParsedEvent): string[] {
     );
     if (hour < NIGHT_ENDS_HOUR) lastMs = Math.max(lastMs - 12 * 3600000, ev.start); // the evening before
   }
-  const lastDate = todayInZone(OFFICE_TIMEZONE, new Date(lastMs));
+  const lastDate = todayInZone(zone, new Date(lastMs));
   const out: string[] = [];
   let dateStr = firstDate;
   for (let guard = 0; guard < 500; guard++) {

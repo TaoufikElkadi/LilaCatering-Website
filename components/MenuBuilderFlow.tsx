@@ -38,11 +38,14 @@ import { StarSeal as DecorStar, RollingNumber } from './MenuDecor';
 import { getLenis } from '@/lib/lenis';
 import { DECORATION_IDS, decorationImages } from '@/lib/decoration';
 import { preloadImages } from '@/lib/preload-images';
+import { clearAll, readDraft, readPayment, saveDraft, savePayment } from '@/lib/builder-draft';
+import type { PaymentInfo } from './BookingActions';
 import { FlowHero, FlowMark, FLOW_EVENT_IMAGES, FLOW_HERO_SIZES, flow as flowUi } from './flow/FlowKit';
 
 // Only the final review step needs the booking/payment UI — keep it out of the
 // initial bundle.
 const BookingActions = dynamic(() => import('./BookingActions'), { ssr: false });
+const ReservationStatus = dynamic(() => import('./BookingActions').then((m) => m.ReservationStatus), { ssr: false });
 
 type FlowStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 // Separate women/men menu: which group's dishes a course step is editing.
@@ -141,6 +144,74 @@ function DishGroupHeading({ id, star = false, plain = false, children }: { id: s
   );
 }
 
+// Payment status: how often and how many times to ask while it is in progress.
+const STATUS_EVERY_MS = 3000;
+const STATUS_CHECKS = 40;
+const OPEN_CHECKS = 5;
+
+/** The saved menu, checked against today's dishes, prices and dates; null when there is none. */
+function restoreDraft(prices: PublicPrices) {
+  const d = readDraft();
+  if (!d?.eventType || !(d.eventType in FLOW_EVENT_IMAGES)) return null;
+  const count = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  const guestsOk = count(d.women) && count(d.men) && d.women + d.men >= prices.minGuests;
+  const women = guestsOk ? d.women! : Math.round(prices.minGuests / 2);
+  const men = guestsOk ? d.men! : prices.minGuests - Math.round(prices.minGuests / 2);
+  const dishes = (ids: unknown) =>
+    oneMain((Array.isArray(ids) ? ids : []).flatMap((id) => menuItems.find((i) => i.id === id && i.id in prices.dishSurcharges) ?? []));
+  const temp = (v: unknown): StarterTemp | null => (v === 'hot' || v === 'cold' ? v : null);
+  const collection = (v: unknown): DecorationSelection =>
+    (DECORATION_IDS as readonly unknown[]).includes(v) ? (v as DecorationCollectionId) : null;
+  const time = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const place = d.location as PlaceResult | null | undefined;
+
+  const r = {
+    eventType: d.eventType as EventType,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(d.date ?? '') && d.date! >= today ? d.date! : '',
+    eventStart: time(d.eventStart, DEFAULT_EVENT_START),
+    eventEnd: time(d.eventEnd, DEFAULT_EVENT_END),
+    foodTime: time(d.foodTime, DEFAULT_FOOD_TIME),
+    women,
+    men,
+    split: d.split === true && women > 0 && men > 0,
+    dishes: dishes(d.dishes),
+    dishesMen: dishes(d.dishesMen),
+    starterTemp: temp(d.starterTemp),
+    starterTempMen: temp(d.starterTempMen),
+    decoration: collection(d.decoration),
+    decorationMen: collection(d.decorationMen),
+    coffeeLuxe: d.coffeeLuxe === true,
+    cookiesLuxe: d.cookiesLuxe === true,
+    tableExtras: (Array.isArray(d.tableExtras) ? d.tableExtras : []).filter((id) => id in prices.tableExtras) as TableExtraId[],
+    teaShow: (d.teaShow && d.teaShow in prices.teaShows ? d.teaShow : 'standard') as TeaShowId,
+    cookieBuffet: d.cookieBuffet === true,
+    // Only places the server can verify.
+    location: place?.label && (place.placeId || place.partnerName) ? place : null,
+    locationUnknown: d.locationUnknown === true,
+    step: 1 as FlowStep,
+    editStep: null as FlowStep | null,
+  };
+  // Back to where they were, or to the first thing that is missing by now (a
+  // date in the past, a dish no longer on the menu).
+  const gap = !r.date
+    ? 2
+    : !r.location && !r.locationUnknown
+    ? 3
+    : !r.starterTemp || (r.split && !r.starterTempMen)
+    ? 6
+    : !r.dishes.length || (r.split && !r.dishesMen.length)
+    ? 9
+    : !r.decoration || (r.split && !r.decorationMen)
+    ? 11
+    : 13;
+  const isStep = (n: unknown): n is FlowStep => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 13;
+  r.step = Math.min(isStep(d.step) ? d.step : 1, gap) as FlowStep;
+  r.editStep = isStep(d.editStep) && d.editStep === r.step ? r.step : null;
+  return r;
+}
+
 // Debounce before re-quoting the total after a change.
 const QUOTE_DEBOUNCE_MS = 250;
 
@@ -160,11 +231,14 @@ export default function MenuBuilderFlow({
   const { t, lang } = useLanguage();
   const MIN_GUESTS = prices.minGuests;
 
+  // What this visitor chose earlier. (This file only runs in the browser.)
+  const [saved] = useState(() => restoreDraft(prices));
+
   // Event and Menu selection state
-  const [selectedEventType, setSelectedEventType] = useState<EventType | null>(null);
+  const [selectedEventType, setSelectedEventType] = useState<EventType | null>(saved?.eventType ?? null);
   const [selectedSubCategory, setSelectedSubCategory] = useState<MenuSubCategory | null>(null);
-  const [starterTemp, setStarterTemp] = useState<StarterTemp | null>(null);
-  const [selectedItems, setSelectedItems] = useState<MenuItem[]>([]);
+  const [starterTemp, setStarterTemp] = useState<StarterTemp | null>(saved?.starterTemp ?? null);
+  const [selectedItems, setSelectedItems] = useState<MenuItem[]>(saved?.dishes ?? []);
 
   // Create translated menu items
   const translatedMenuItems = useMemo(() => {
@@ -187,8 +261,8 @@ export default function MenuBuilderFlow({
   // Separate women/men menu (optional, off by default). When on, selectedItems
   // holds the women's dishes and menItems the men's; when off, selectedItems is
   // the one menu for everyone and menItems is unused.
-  const [splitMenu, setSplitMenu] = useState(false);
-  const [menItems, setMenItems] = useState<MenuItem[]>([]);
+  const [splitMenu, setSplitMenu] = useState(saved?.split ?? false);
+  const [menItems, setMenItems] = useState<MenuItem[]>(saved?.dishesMen ?? []);
   const [activeGroup, setActiveGroup] = useState<MenuGroup>('women');
 
   // Update the selected dishes with translated names when language changes
@@ -213,11 +287,11 @@ export default function MenuBuilderFlow({
   }, [t]);
 
   // Flow state
-  const [currentStep, setCurrentStep] = useState<FlowStep>(1);
-  const [guestCount, setGuestCount] = useState<number>(MIN_GUESTS);
+  const [currentStep, setCurrentStep] = useState<FlowStep>(saved?.step ?? 1);
+  const [guestCount, setGuestCount] = useState<number>(saved ? saved.women + saved.men : MIN_GUESTS);
   // Women/men split (total = women + men, kept in sync with guestCount).
-  const [womenCount, setWomenCount] = useState<number>(Math.round(MIN_GUESTS / 2));
-  const [menCount, setMenCount] = useState<number>(MIN_GUESTS - Math.round(MIN_GUESTS / 2));
+  const [womenCount, setWomenCount] = useState<number>(saved?.women ?? Math.round(MIN_GUESTS / 2));
+  const [menCount, setMenCount] = useState<number>(saved?.men ?? MIN_GUESTS - Math.round(MIN_GUESTS / 2));
   const handleGuestPreset = useCallback((total: number) => {
     const w = Math.round(total / 2);
     setWomenCount(w);
@@ -234,48 +308,42 @@ export default function MenuBuilderFlow({
   }, [womenCount]);
   // Split only applies while both groups have guests.
   const splitOn = splitMenu && womenCount > 0 && menCount > 0;
-  const [coffeeLuxe, setCoffeeLuxe] = useState<boolean>(false);
-  const [cookiesLuxe, setCookiesLuxe] = useState<boolean>(false);
-  const [tableExtras, setTableExtras] = useState<TableExtraId[]>([]);
-  const [teaShow, setTeaShow] = useState<TeaShowId>('standard');
-  const [cookieBuffet, setCookieBuffet] = useState<boolean>(false);
-  const [decoration, setDecoration] = useState<DecorationSelection>(null);
+  const [coffeeLuxe, setCoffeeLuxe] = useState<boolean>(saved?.coffeeLuxe ?? false);
+  const [cookiesLuxe, setCookiesLuxe] = useState<boolean>(saved?.cookiesLuxe ?? false);
+  const [tableExtras, setTableExtras] = useState<TableExtraId[]>(saved?.tableExtras ?? []);
+  const [teaShow, setTeaShow] = useState<TeaShowId>(saved?.teaShow ?? 'standard');
+  const [cookieBuffet, setCookieBuffet] = useState<boolean>(saved?.cookieBuffet ?? false);
+  const [decoration, setDecoration] = useState<DecorationSelection>(saved?.decoration ?? null);
   // Split menu: the men's own warm/cold starter choice and decoration collection
   // (starterTemp / decoration then hold the women's).
-  const [starterTempMen, setStarterTempMen] = useState<StarterTemp | null>(null);
-  const [decorationMen, setDecorationMen] = useState<DecorationSelection>(null);
+  const [starterTempMen, setStarterTempMen] = useState<StarterTemp | null>(saved?.starterTempMen ?? null);
+  const [decorationMen, setDecorationMen] = useState<DecorationSelection>(saved?.decorationMen ?? null);
 
-  const [selectedDate, setSelectedDate] = useState<string>('');
-  const [eventStart, setEventStart] = useState<string>(DEFAULT_EVENT_START);
-  const [eventEnd, setEventEnd] = useState<string>(DEFAULT_EVENT_END);
-  const [foodTime, setFoodTime] = useState<string>(DEFAULT_FOOD_TIME);
-  const [selectedLocation, setSelectedLocation] = useState<PlaceResult | null>(null);
-  const [locationUnknown, setLocationUnknown] = useState<boolean>(false);
+  const [selectedDate, setSelectedDate] = useState<string>(saved?.date ?? '');
+  const [eventStart, setEventStart] = useState<string>(saved?.eventStart ?? DEFAULT_EVENT_START);
+  const [eventEnd, setEventEnd] = useState<string>(saved?.eventEnd ?? DEFAULT_EVENT_END);
+  const [foodTime, setFoodTime] = useState<string>(saved?.foodTime ?? DEFAULT_FOOD_TIME);
+  const [selectedLocation, setSelectedLocation] = useState<PlaceResult | null>(saved?.location ?? null);
+  const [locationUnknown, setLocationUnknown] = useState<boolean>(saved?.locationUnknown ?? false);
 
-  // After Mollie redirects back with ?paid=1 we restore the offerte from
-  // sessionStorage and show a "date locked" confirmation + the scheduler.
-  const [paidReturn, setPaidReturn] = useState(false);
-  const [paidInfo, setPaidInfo] = useState<
-    { status?: string; deposit?: number; eventDate?: string } | null
-  >(null);
-  // Captured during the first render (before any effect can overwrite it) so a
-  // ?paid=1 return can restore the exact offerte.
-  const [bootSnapshot] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    if (new URLSearchParams(window.location.search).get('paid') !== '1') return null;
-    try {
-      return sessionStorage.getItem('lila-builder-snapshot');
-    } catch {
-      return null;
-    }
+  // The reservation of this browser: the payment in the return URL, else the one
+  // remembered when checkout started (so closing the tab loses nothing).
+  const [payment] = useState(() => {
+    const q = new URLSearchParams(window.location.search);
+    const returned = q.get('paid') === '1';
+    return { returned, id: (returned && q.get('pid')) || readPayment()?.id || '' };
   });
+  // Shows the reservation instead of the booking form; the menu is then fixed.
+  const [paidReturn, setPaidReturn] = useState(payment.returned);
+  const [paidInfo, setPaidInfo] = useState<PaymentInfo | null>(null);
+  const [paymentFailed, setPaymentFailed] = useState(false);
 
   const transportFee = locationUnknown || !selectedLocation ? 0 : getTransportCost(selectedLocation, prices);
 
   // Photo header scrolled away: the flow's top bar turns solid.
   const [barSolid, setBarSolid] = useState(false);
   // Step opened with "Wijzig" from the review; finishing it returns there.
-  const [editStep, setEditStep] = useState<FlowStep | null>(null);
+  const [editStep, setEditStep] = useState<FlowStep | null>(saved?.editStep ?? null);
   const returnToReviewRef = useRef(false);
   const flowScrollRef = useRef<HTMLDivElement>(null);
   const bookingRef = useRef<HTMLDivElement>(null);
@@ -377,97 +445,94 @@ export default function MenuBuilderFlow({
 
   const TOTAL_STEPS = STEP_DEFS.length;
   const REVIEW_STEP = (STEP_DEFS.find((d) => d.kind === 'review')?.step ?? TOTAL_STEPS) as FlowStep;
+  const stepWithKind = (kind: StepKind) => STEP_DEFS.find((d) => d.kind === kind)!.step;
   const currentDef = STEP_DEFS[currentStep - 1];
   const activeMenuCategory: MenuCategory | null = currentDef.kind === 'menu' ? currentDef.category! : null;
   // With a split menu, the course / warm-cold / decoration steps edit one group at a time.
   const isMenActive = splitOn && activeGroup === 'men';
   const activeStarterTemp = isMenActive ? starterTempMen : starterTemp;
 
-  // Persist the offerte so a Mollie payment round-trip can restore it verbatim.
+  // Remember every choice, so leaving and coming back (or paying) loses nothing.
   useEffect(() => {
-    if (paidReturn) return; // don't overwrite the snapshot while confirming
-    try {
-      sessionStorage.setItem(
-        'lila-builder-snapshot',
-        JSON.stringify({
-          selectedEventType, selectedDate, eventStart, eventEnd, foodTime, guestCount,
-          womenCount, menCount,
-          selectedItems, coffeeLuxe, cookiesLuxe, tableExtras, teaShow, cookieBuffet,
-          decoration, selectedLocation, locationUnknown, starterTemp,
-          splitMenu, menItems, starterTempMen, decorationMen,
-        })
-      );
-    } catch {
-      /* storage unavailable — non-fatal */
-    }
+    if (paidReturn || !selectedEventType) return;
+    const ids = (items: MenuItem[]) => items.map((i) => i.id);
+    saveDraft({
+      step: currentStep, editStep, eventType: selectedEventType, date: selectedDate, eventStart, eventEnd, foodTime,
+      guests: guestCount, women: womenCount, men: menCount,
+      dishes: ids(selectedItems), dishesMen: ids(menItems), split: splitMenu,
+      starterTemp, starterTempMen, decoration, decorationMen,
+      coffeeLuxe, cookiesLuxe, tableExtras, teaShow, cookieBuffet,
+      location: selectedLocation, locationUnknown,
+    });
   }, [
-    selectedEventType, selectedDate, eventStart, eventEnd, foodTime, guestCount,
-    womenCount, menCount,
-    selectedItems, coffeeLuxe, cookiesLuxe, tableExtras, teaShow, cookieBuffet,
-    decoration, selectedLocation, locationUnknown, starterTemp, paidReturn,
-    splitMenu, menItems, starterTempMen, decorationMen,
+    paidReturn, currentStep, editStep, selectedEventType, selectedDate, eventStart, eventEnd, foodTime,
+    guestCount, womenCount, menCount, selectedItems, menItems, splitMenu,
+    starterTemp, starterTempMen, decoration, decorationMen,
+    coffeeLuxe, cookiesLuxe, tableExtras, teaShow, cookieBuffet, selectedLocation, locationUnknown,
   ]);
 
-  // On return from Mollie (?paid=1): restore the offerte, jump to the review in
-  // confirmation mode, verify the real status, and clean the URL.
+  // Look up the payment: on return from Mollie, and when a visitor with an
+  // earlier reservation comes back. Asks again while something is in progress.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('paid') !== '1') return;
-    try {
-      if (bootSnapshot) {
-        const s = JSON.parse(bootSnapshot);
-        if (s.selectedEventType) setSelectedEventType(s.selectedEventType);
-        if (s.selectedDate) setSelectedDate(s.selectedDate);
-        // A string (even '') is the customer's own value; only a missing field
-        // falls back to the defaults.
-        setEventStart(typeof s.eventStart === 'string' ? s.eventStart : DEFAULT_EVENT_START);
-        setEventEnd(typeof s.eventEnd === 'string' ? s.eventEnd : DEFAULT_EVENT_END);
-        setFoodTime(typeof s.foodTime === 'string' ? s.foodTime : DEFAULT_FOOD_TIME);
-        if (typeof s.guestCount === 'number') setGuestCount(s.guestCount);
-        if (typeof s.womenCount === 'number') setWomenCount(s.womenCount);
-        if (typeof s.menCount === 'number') setMenCount(s.menCount);
-        if (Array.isArray(s.selectedItems)) setSelectedItems(oneMain(s.selectedItems));
-        setSplitMenu(s.splitMenu === true);
-        if (Array.isArray(s.menItems)) setMenItems(oneMain(s.menItems));
-        setStarterTempMen(s.starterTempMen ?? null);
-        setDecorationMen(s.decorationMen ?? null);
-        setCoffeeLuxe(!!s.coffeeLuxe);
-        setCookiesLuxe(!!s.cookiesLuxe);
-        if (Array.isArray(s.tableExtras)) setTableExtras(s.tableExtras);
-        if (s.teaShow) setTeaShow(s.teaShow);
-        setCookieBuffet(!!s.cookieBuffet);
-        if (s.decoration) setDecoration(s.decoration);
-        // Venues saved before the server-side quote carry no placeId/partnerName
-        // and can't be verified at checkout — drop them so the customer re-picks.
-        const loc = s.selectedLocation as PlaceResult | null | undefined;
-        setSelectedLocation(loc && (loc.placeId || loc.partnerName) ? loc : null);
-        setLocationUnknown(!!s.locationUnknown);
-        setStarterTemp(s.starterTemp ?? null);
-      }
-    } catch {
-      /* ignore malformed snapshot */
+    const { returned, id } = payment;
+    if (!returned && !id) return;
+    if (returned) {
+      if (id) savePayment(id);
+      setCurrentStep(REVIEW_STEP);
+      setFlowOpen(true);
+      window.history.replaceState({}, '', window.location.pathname);
+      setTimeout(() => document.getElementById('menu-builder')?.scrollIntoView({ behavior: 'smooth' }), 120);
+      setTimeout(() => bookingRef.current?.scrollIntoView({ block: 'start' }), 700);
     }
-    setPaidReturn(true);
-    setCurrentStep(REVIEW_STEP);
-    setFlowOpen(true);
-    // Resolve the payment id: the return URL (?pid=) is most reliable, then the
-    // sessionStorage stash, then the server-side cookie fallback.
-    let pid = new URLSearchParams(window.location.search).get('pid') || '';
-    if (!pid) {
-      try {
-        pid = sessionStorage.getItem('lila-payment-id') || '';
-      } catch {
-        /* ignore */
+    let timer = 0;
+    let active = true;
+    const check = async (attempt: number) => {
+      const info: PaymentInfo = await fetch(`/api/payments/status${id ? `?id=${encodeURIComponent(id)}` : ''}`)
+        .then((r) => r.json())
+        .catch(() => ({ status: 'unknown' }));
+      if (!active) return;
+      const again = () => {
+        if (attempt < STATUS_CHECKS) timer = window.setTimeout(() => check(attempt + 1), STATUS_EVERY_MS);
+      };
+      if (info.status === 'paid' || info.status === 'authorized') {
+        setPaidInfo(info);
+        savePayment(info.paymentId ?? id, true);
+        setPaidReturn(true);
+        setPaymentFailed(false);
+        setCurrentStep(REVIEW_STEP);
+        if (info.appointment !== 'booked' && info.appointment !== 'needed') again();
+        return;
       }
-    }
-    const statusUrl = '/api/payments/status' + (pid ? `?id=${encodeURIComponent(pid)}` : '');
-    fetch(statusUrl)
-      .then((r) => r.json())
-      .then((d) => setPaidInfo(d))
-      .catch(() => {});
-    window.history.replaceState({}, '', window.location.pathname);
-    setTimeout(() => document.getElementById('menu-builder')?.scrollIntoView({ behavior: 'smooth' }), 120);
+      if (['failed', 'canceled', 'expired'].includes(info.status ?? '')) {
+        savePayment(null);
+        setPaidReturn(false);
+        setPaymentFailed(returned);
+        return;
+      }
+      // Came back from Mollie without finishing: after a while offer to pay again.
+      // (Should it still come through, the next visit shows the reservation.)
+      if (returned && info.status === 'open' && attempt >= OPEN_CHECKS) {
+        setPaidReturn(false);
+        setPaymentFailed(true);
+        return;
+      }
+      if (returned) {
+        setPaidInfo(info);
+        again();
+      }
+    };
+    check(1);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const startOver = () => {
+    clearAll();
+    window.location.reload();
+  };
   // For the starter course, only show the sub-categories that match the chosen
   // temperature (cold = salads, hot = pastilla + soups).
   const activeSubCategories = (() => {
@@ -932,11 +997,11 @@ export default function MenuBuilderFlow({
   }, [currentStep, scrollToBuilder, selectedEventType, selectedItems, menItems, splitOn, guestCount, selectedDate, selectedLocation, locationUnknown, starterTemp, decoration, starterTempMen, decorationMen]);
 
   const handlePrevStep = useCallback(() => {
-    if (currentStep > 1) {
+    if (currentStep > 1 && !paidReturn) {
       setCurrentStep((s) => (s - 1) as FlowStep);
       scrollToBuilder();
     }
-  }, [currentStep, scrollToBuilder]);
+  }, [currentStep, scrollToBuilder, paidReturn]);
 
   // Advance to the next step regardless of the (just-set) validation — used by
   // the auto-advance selections below, where the new choice is always valid.
@@ -974,6 +1039,8 @@ export default function MenuBuilderFlow({
   // entry once the builder is "engaged" (the flow is open)
   // and re-arm it after each step-back; at step 1, Back leaves / closes the flow.
   const guardArmedRef = useRef(false);
+  const paidRef = useRef(paidReturn);
+  paidRef.current = paidReturn;
   const flowOpenRef = useRef(false);
   useEffect(() => {
     flowOpenRef.current = flowOpen;
@@ -1038,7 +1105,7 @@ export default function MenuBuilderFlow({
         guardArmedRef.current = false;
         return;
       }
-      if (currentStepRef.current > 1) {
+      if (currentStepRef.current > 1 && !paidRef.current) {
         setCurrentStep((s) => (s > 1 ? ((s - 1) as FlowStep) : s));
         scrollToBuilder();
         history.pushState({ lilaGuard: true }, ''); // re-arm
@@ -1279,7 +1346,8 @@ export default function MenuBuilderFlow({
   const capitalise = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
   const eventImage = FLOW_EVENT_IMAGES[selectedEventType ?? 'wedding'];
   const isDishStep = currentDef.kind === 'menu';
-  const isPaid = paidReturn && paidInfo?.status === 'paid';
+  // Paid, but the office appointment still has to be chosen.
+  const needsAppointment = paidReturn && paidInfo?.appointment === 'needed';
   // The appetizer cards put text beside the photo, so they need more width
   // before two fit next to each other.
   const dishGrid = `-mx-1 grid grid-cols-1 gap-4 sm:mx-0 sm:gap-6 lg:[overflow-wrap:normal] ${
@@ -1433,14 +1501,14 @@ export default function MenuBuilderFlow({
       <div className={`py-4 ${flowUi.row} ${wide ? 'lg:col-span-2' : ''}`}>
         <div className="flex items-start justify-between gap-4">
           <p className={flowUi.meta}>{label}</p>
-          <button
+          {!paidReturn && <button
             type="button"
             onClick={() => editFromReview(step, comeBack)}
             aria-label={`${EDIT_LABEL[lang]}: ${label}`}
             className={`-my-3 -mr-2 flex min-h-11 items-center px-2 text-[15px] text-[#7d5f31] ${flowUi.focus}`}
           >
             {EDIT_LABEL[lang]}
-          </button>
+          </button>}
         </div>
         <div className="mt-0.5 text-[17px] leading-snug text-[#1f1f1f]">{body}</div>
       </div>
@@ -1769,7 +1837,8 @@ export default function MenuBuilderFlow({
                 <div className="max-w-3xl mx-auto space-y-6 sm:space-y-8">
                   
 
-                  {renderReview()}
+                  {/* Paid in another browser: there is no saved menu to show here */}
+                  {(!paidReturn || selectedEventType) && renderReview()}
 
                   {/* Summary Card */}
                   
@@ -1791,7 +1860,14 @@ export default function MenuBuilderFlow({
 
                   {/* Reserve (deposit) or schedule an office appointment */}
                   <div ref={bookingRef} className="scroll-mt-4 lg:max-w-[640px]">
-                  {quote && (
+                  {paidReturn ? (
+                  <ReservationStatus
+                    info={paidInfo}
+                    eventDate={selectedDate}
+                    onAppointment={(startISO) => setPaidInfo((p) => ({ ...p, appointment: 'booked', appointmentISO: startISO }))}
+                    onStartOver={startOver}
+                  />
+                  ) : quote && selectionComplete && (
                   <BookingActions
                     totalPrice={quote.total}
                     deposit={quote.deposit}
@@ -1803,7 +1879,8 @@ export default function MenuBuilderFlow({
                     foodTime={foodTime}
                     offerteSummary={offerteSummary}
                     quoteSelection={quoteSelection}
-                    paid={paidReturn ? { status: paidInfo?.status, deposit: paidInfo?.deposit } : null}
+                    paymentFailed={paymentFailed}
+                    onChangeDate={() => editFromReview(stepWithKind('date'))}
                   />
                   )}
                   </div>
@@ -1843,7 +1920,7 @@ export default function MenuBuilderFlow({
                     className={`absolute inset-x-0 top-0 z-20 px-5 pt-[max(0.25rem,env(safe-area-inset-top))] text-white transition-colors duration-300 lg:static lg:mx-auto lg:w-full lg:max-w-[1160px] lg:px-10 lg:pt-7 lg:text-[#1f1f1f] ${isDishStep ? '' : 'xl:px-16'} ${barSolid ? 'max-lg:bg-[#33231c]' : ''}`}
                   >
                     <div className="grid grid-cols-[44px_1fr_44px] items-center lg:grid-cols-[1fr_auto_44px]">
-                      {currentStep > 1 ? (
+                      {currentStep > 1 && !paidReturn ? (
                         <button
                           type="button"
                           onClick={handlePrevStep}
@@ -1881,7 +1958,7 @@ export default function MenuBuilderFlow({
                           key={s.step}
                           type="button"
                           onClick={() => { setCurrentStep(s.step as FlowStep); scrollToBuilder(); }}
-                          disabled={s.step >= currentStep}
+                          disabled={paidReturn || s.step >= currentStep}
                           aria-label={s.label}
                           className="h-6 flex-1 pb-4 pt-1.5 lg:enabled:hover:opacity-60"
                         >
@@ -1924,7 +2001,7 @@ export default function MenuBuilderFlow({
                       </p>
                     )}
                     <div className="flex items-stretch gap-2.5 lg:contents">
-                      {currentStep > 1 && (
+                      {currentStep > 1 && !paidReturn && (
                         <button
                           type="button"
                           onClick={handlePrevStep}
@@ -1949,23 +2026,23 @@ export default function MenuBuilderFlow({
                           {nextLabel}
                           <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
                         </button>
-                      ) : (
+                      ) : paidReturn && !needsAppointment ? (
                         <button
                           type="button"
                           onClick={() => setFlowOpen(false)}
-                          className={`min-h-14 flex-1 rounded-[4px] border border-[#33231c] px-3 text-[13px] ${isPaid ? 'lg:w-[300px] lg:flex-none' : 'lg:hidden'} font-medium uppercase tracking-[0.14em] text-[#33231c] active:bg-[#33231c] active:text-[#f0d6a6] ${flowUi.focus}`}
+                          className={`min-h-14 flex-1 rounded-[4px] border border-[#33231c] px-3 text-[13px] lg:w-[300px] lg:flex-none font-medium uppercase tracking-[0.14em] text-[#33231c] active:bg-[#33231c] active:text-[#f0d6a6] ${flowUi.focus}`}
                         >
                           {t('menuBuilder.buttons.done')}
                         </button>
-                      )}
-                      {currentStep === TOTAL_STEPS && !isPaid && (
+                      ) : (
+                        // Not reserved yet: no "done" here, only the way to the last steps.
                         <button
                           type="button"
                           onClick={() => bookingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                          className={`relative hidden h-14 w-[300px] items-center justify-center gap-3 rounded-[4px] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] text-[13px] font-medium uppercase tracking-[0.14em] text-[#1f1f1f] hover:brightness-105 lg:flex ${flowUi.focus}`}
+                          className={`relative flex min-h-14 flex-1 items-center justify-center gap-3 rounded-[4px] bg-gradient-to-r from-[#cda769] via-[#C19A5B] to-[#b8905a] px-3 text-[13px] font-medium uppercase tracking-[0.14em] text-[#1f1f1f] lg:w-[300px] lg:flex-none lg:hover:brightness-105 ${flowUi.focus}`}
                         >
                           <span aria-hidden="true" className="pointer-events-none absolute inset-[5px] rounded-[2px] border border-white/40" />
-                          {BOOK_LABEL[lang]}
+                          {needsAppointment ? t('menuBuilder.booking.parts.appointment') : BOOK_LABEL[lang]}
                           <ChevronRight className="h-4 w-4" strokeWidth={1.75} />
                         </button>
                       )}

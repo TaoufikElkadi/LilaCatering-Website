@@ -114,9 +114,9 @@ export function todayInZone(timeZone = OFFICE_TIMEZONE, now = new Date()): strin
  * office days, are in the future (respecting the lead time), and do not overlap
  * any busy range.
  */
-export function generateAvailableSlots(busy: BusyRange[], now = new Date()): Slot[] {
+export function generateAvailableSlots(busy: BusyRange[], now = new Date(), leadMs = BOOKING_LEAD_MS): Slot[] {
   const slots: Slot[] = [];
-  const minStart = now.getTime() + BOOKING_LEAD_MS;
+  const minStart = now.getTime() + leadMs;
   const startDate = todayInZone(OFFICE_TIMEZONE, now);
 
   for (let i = 0; i <= BOOKING_WINDOW_DAYS; i++) {

@@ -164,5 +164,5 @@ export function includedVat(amountIncl: number, vatRate: number): number {
 
 /** Format a number as a euro string, e.g. 38.95 → "€38,95". */
 export function formatEuro(amount: number): string {
-  return `€${amount.toFixed(2).replace('.', ',')}`;
+  return `€${amount.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
 }

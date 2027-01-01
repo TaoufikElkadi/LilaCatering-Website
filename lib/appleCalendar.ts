@@ -46,6 +46,10 @@ async function getClient() {
     if (!calendars.length) throw new Error('no_calendar_found');
     return { client, calendars };
   })();
+  // A failed login must not stick: the next request tries again.
+  cached.catch(() => {
+    cached = null;
+  });
 
   return cached;
 }
@@ -191,14 +195,31 @@ export async function getBusyRanges(start: Date, end: Date): Promise<BusyRange[]
 }
 
 /** Write an iCalendar object to the appointments calendar (office visits). */
-export async function createCalendarObject(uid: string, iCalString: string): Promise<void> {
+export async function createCalendarObject(uid: string, iCalString: string): Promise<'created' | 'exists'> {
   const { client, calendar } = await getAppointmentsCalendar();
   const res = await client.createCalendarObject({
     calendar,
     filename: `${uid}.ics`,
     iCalString,
   });
-  await assertWritten(res, 'appointment');
+  return assertWritten(res, 'appointment');
+}
+
+/** Start (ISO) of the appointment with this uid, or null when there is none. */
+export async function findAppointmentStart(uid: string): Promise<string | null> {
+  const { client, calendar } = await getAppointmentsCalendar();
+  const objects = await client
+    .fetchCalendarObjects({
+      calendar,
+      objectUrls: [new URL(`${uid}.ics`, calendar.url.replace(/\/?$/, '/')).href],
+    })
+    .catch((e: unknown) => {
+      // tsdav throws when the object doesn't exist; anything else is a real failure.
+      if (e instanceof Error && e.message.startsWith('Collection query failed: 404')) return [];
+      throw e;
+    });
+  const event = objects.flatMap((o) => extractEvents(o.data ?? ''))[0];
+  return event ? new Date(event.start).toISOString() : null;
 }
 
 /**

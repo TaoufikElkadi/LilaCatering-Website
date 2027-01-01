@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { ChevronRight } from 'lucide-react';
 import type { PublicPrices } from '@/lib/price-config';
+import { readDraft, readPayment } from '@/lib/builder-draft';
 import { useLanguage } from './LanguageProvider';
 
 type FlowComponent = typeof import('./MenuBuilderFlow').default;
@@ -49,6 +50,12 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
   const sectionRef = useRef<HTMLElement>(null);
   const [flowOpen, setFlowOpen] = useState(false);
   const [Flow, setFlow] = useState<FlowComponent | null>(null);
+
+  // A visitor with a saved menu or a reservation goes on where they were.
+  const [startKey, setStartKey] = useState<'start' | 'resume' | 'reservation'>('start');
+  useEffect(() => {
+    if (!flowOpen) setStartKey(readPayment()?.paid ? 'reservation' : readDraft()?.eventType ? 'resume' : 'start');
+  }, [flowOpen]);
 
   const loadFlow = useCallback(() => {
     import('./MenuBuilderFlow').then(
@@ -106,7 +113,7 @@ export default function MenuBuilder({ prices }: { prices: PublicPrices }) {
           onClick={openFlow}
           className="group mt-5 inline-flex min-h-14 w-[calc(100%-48px)] max-w-[290px] items-center justify-center gap-3.5 bg-[#33241c] px-5 py-3 text-[13px] uppercase leading-[18px] tracking-[0.18em] text-[#fbf3e6] transition-colors hover:bg-[#4a352b] focus-visible:outline-offset-4 md:mt-7 md:w-auto md:max-w-none md:px-[38px]"
         >
-          {t('menuBuilder.buttons.start')}
+          {t(`menuBuilder.buttons.${startKey}`)}
           <ChevronRight className="h-4 w-4 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
         </button>
 

@@ -11,6 +11,8 @@ import { menuItems } from '@/data/menuData';
 import { DECORATION_IDS, type DecorationId } from '@/lib/decoration';
 import { getPrices } from '@/lib/priceStore';
 import { getTranslation } from '@/utils/translations';
+import { appointmentText, bookAppointment, OFFICE_ADDRESS } from '@/lib/office-appointment';
+import { signReturn } from '@/lib/gate';
 
 const MENU_BY_ID = new Map(menuItems.map((i) => [i.id, i]));
 
@@ -115,6 +117,34 @@ export async function POST(request: NextRequest) {
     // Deterministic UID → repeated webhook calls won't create duplicate events.
     const uid = `lila-reservation-${payment.id}`;
 
+    // The office appointment chosen with the reservation. Repeating this is
+    // harmless, so it also runs on retries where the rest is already done.
+    let appointment: Awaited<ReturnType<typeof bookAppointment>> | null = null;
+    let appointmentFailed = false;
+    const chosenTime = String(m.appt ?? '');
+    if (chosenTime && isCalendarConfigured()) {
+      try {
+        appointment = await bookAppointment({ paymentId: payment.id, startISO: chosenTime, eventDate, name, email, phone, summary });
+        if (appointment.state === 'taken') console.warn('[webhook] appointment time taken meanwhile, customer must choose again:', payment.id);
+      } catch (e) {
+        appointmentFailed = true;
+        console.error('[webhook] APPOINTMENT WRITE FAILED, Mollie will retry:', payment.id, chosenTime, e);
+      }
+    }
+    const appointmentLine =
+      appointment?.state === 'booked'
+        ? `Afspraak op kantoor: ${appointmentText(appointment.startISO)}`
+        : appointment?.state === 'taken'
+        ? 'Afspraak op kantoor: NOG TE KIEZEN (gekozen tijd was net bezet)'
+        : chosenTime
+        ? `Afspraak op kantoor: ${appointmentText(chosenTime)} (nog niet in de agenda gezet)`
+        : '';
+    // 500 makes Mollie call again, until the appointment is in the calendar.
+    const done = () =>
+      appointmentFailed
+        ? NextResponse.json({ error: 'appointment_pending' }, { status: 500 })
+        : NextResponse.json({ ok: true });
+
     if (isCalendarConfigured()) {
       const description = [
         `GERESERVEERD via website (aanbetaling betaald).`,
@@ -131,6 +161,7 @@ export async function POST(request: NextRequest) {
         (eventStart || foodTime || eventEnd)
           ? `Tijden: ${[eventStart && `aanvang ${eventStart}`, foodTime && `serveren ${foodTime}`, eventEnd && `einde ${eventEnd}`].filter(Boolean).join(' · ')}`
           : '',
+        appointmentLine,
         `Geschat totaal: ${formatEuro(totalPrice)}`,
         `Aanbetaling: ${formatEuro(deposit)} (betaald)`,
         `Mollie: ${payment.id}`,
@@ -159,10 +190,10 @@ export async function POST(request: NextRequest) {
         console.error('[webhook] CALENDAR WRITE FAILED — book manually:', payment.id, eventDate, name, e);
         written = 'failed';
       }
-      if (written === 'exists') return NextResponse.json({ ok: true });
-      if (written === 'failed' && !(await rateLimit('webhook:processed', payment.id, 1, 365 * 86400))) {
-        return NextResponse.json({ ok: true }); // already processed on an earlier attempt
-      }
+      if (written === 'exists') return done();
+      // Also counted on the first success, so a retry after a calendar failure
+      // doesn't send the contract and the emails twice.
+      if (!(await rateLimit('webhook:processed', payment.id, 1, 365 * 86400))) return done();
     } else if (!(await rateLimit('webhook:processed', payment.id, 1, 365 * 86400))) {
       return NextResponse.json({ ok: true }); // no calendar: best-effort once-only guard
     }
@@ -177,6 +208,21 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Time taken meanwhile: a link back to the confirmation, where a new one can be chosen.
+    let chooseAgain = '';
+    if (appointment?.state === 'taken') {
+      const base = process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin;
+      const lang = ['en', 'fr'].includes(String(m.lang)) ? String(m.lang) : 'nl';
+      const token = process.env.SITE_COMING_SOON !== 'false' ? process.env.SITE_PREVIEW_TOKEN || '' : '';
+      chooseAgain = `${base}/${lang}?paid=1&pid=${payment.id}${token ? `&rt=${await signReturn(payment.id, token)}` : ''}`;
+    }
+    const appointmentHtml =
+      appointment?.state === 'booked'
+        ? `<p>Uw afspraak op kantoor: <strong>${appointmentText(appointment.startISO)}</strong><br/>${escapeHtml(OFFICE_ADDRESS)}</p>`
+        : chooseAgain
+        ? `<p>De tijd die u koos voor de afspraak op kantoor is net door iemand anders geboekt. <a href="${escapeHtml(chooseAgain)}">Kies hier een nieuwe tijd</a>.</p>`
+        : '';
+
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background:#1f1f1f;padding:20px;text-align:center;">
@@ -187,18 +233,24 @@ export async function POST(request: NextRequest) {
           <p>Beste ${escapeHtml(name)},</p>
           <p>Bedankt! Uw datum <strong>${escapeHtml(eventDate)}</strong> is gereserveerd en uw aanbetaling van
           <strong>${formatEuro(deposit)}</strong> is ontvangen.</p>
+          ${appointmentHtml}
           <p>Geschat totaal: ${formatEuro(totalPrice)} · ${guestCount} gasten${eventType ? ` · ${escapeHtml(eventType)}` : ''}.</p>
           <p>We nemen binnenkort contact met u op om alle details af te stemmen.</p>
         </div>
       </div>`;
 
-    await sendMail({
-      to: [email, OFFICE_EMAIL].filter(Boolean),
-      subject: `Reservering bevestigd — ${eventDate} (Lila Catering)`,
-      html,
-    });
+    try {
+      await sendMail({
+        to: [email, OFFICE_EMAIL].filter(Boolean),
+        subject: `Reservering bevestigd — ${eventDate} (Lila Catering)`,
+        html,
+        ...(appointment?.state === 'booked' && appointment.ics ? { ics: { content: appointment.ics, method: 'REQUEST' as const } } : {}),
+      });
+    } catch (e) {
+      console.error('[webhook] confirmation email failed:', payment.id, e);
+    }
 
-    return NextResponse.json({ ok: true });
+    return done();
   } catch (err) {
     console.error('[payments/webhook]', err);
     // 500 → Mollie retries (calendar/network hiccups). Replays are safe: the

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createMollieClient } from '@mollie/api-client';
-import { todayInZone, OFFICE_TIMEZONE } from '@/lib/booking';
+import { todayInZone, OFFICE_TIMEZONE, BOOKING_LEAD_MS } from '@/lib/booking';
 import { generateContractPdf, buildContractBooking } from '@/lib/contractPdf';
 import { createContractTransaction, isSignhostConfigured } from '@/lib/signhost';
 import { OFFICE_EMAIL } from '@/lib/mailer';
@@ -10,6 +10,7 @@ import { toPublicPrices } from '@/lib/price-config';
 import { getTranslation } from '@/utils/translations';
 import { cleanLine, cleanText, isValidEmail, isValidPhone, isIsoDate, isHhMm, clientIp, rateLimit, tooManyRequests } from '@/lib/security';
 import { signReturn } from '@/lib/gate';
+import { findFreeSlot } from '@/lib/office-appointment';
 import { getBookingCountsByDate, isCalendarConfigured, BOOKING_CAPACITY_PER_DAY } from '@/lib/appleCalendar';
 
 export const runtime = 'nodejs';
@@ -64,6 +65,7 @@ export async function POST(request: NextRequest) {
       eventEnd,
       foodTime,
       discountCode,
+      appointmentISO,
       customer,
       termsAccepted,
       summary,
@@ -77,6 +79,7 @@ export async function POST(request: NextRequest) {
       eventEnd?: string;
       foodTime?: string;
       discountCode?: string;
+      appointmentISO?: string;
       customer?: { name?: string; firstName?: string; lastName?: string; email?: string; phone?: string; address?: string; postcode?: string; city?: string };
       termsAccepted?: boolean;
       summary?: string;
@@ -96,6 +99,16 @@ export async function POST(request: NextRequest) {
     if (!eventDate || !(firstName || fullName) || !isValidEmail(email) || !isValidPhone(phone)) {
       return NextResponse.json({ error: 'missing_fields' }, { status: 400 });
     }
+    if (!address || !postcode || !city || !cleanLine(eventType, 80)) {
+      return NextResponse.json({ error: 'missing_fields' }, { status: 400 });
+    }
+    if (termsAccepted !== true) {
+      return NextResponse.json({ error: 'terms_required' }, { status: 400 });
+    }
+    // No reservation without an office appointment: the two go together.
+    if (typeof appointmentISO !== 'string' || !appointmentISO) {
+      return NextResponse.json({ error: 'appointment_required' }, { status: 400 });
+    }
     // Event date: a real YYYY-MM-DD, not in the past, within 3 years. Times HH:MM.
     const today = todayInZone(OFFICE_TIMEZONE);
     const maxDate = `${Number(today.slice(0, 4)) + 3}${today.slice(4)}`;
@@ -105,7 +118,6 @@ export async function POST(request: NextRequest) {
     for (const t of [eventStart, eventEnd, foodTime]) {
       if (t && !isHhMm(t)) return NextResponse.json({ error: 'invalid_time' }, { status: 400 });
     }
-    if (!(await rateLimit('pay:email', email.toLowerCase(), 3, 86400))) return tooManyRequests();
 
     // Refuse dates that are already fully booked.
     // Best-effort: if the calendar is unreachable (e.g. expired iCloud app
@@ -123,6 +135,22 @@ export async function POST(request: NextRequest) {
     }
     const safeEventType = cleanLine(eventType, 80);
 
+    // The chosen time must still be a free office slot before the event. Without
+    // a reachable calendar that can't be promised, so nothing is charged. (Local
+    // development has no calendar; there every office slot counts as free.)
+    if (!isCalendarConfigured() && process.env.NODE_ENV === 'production') {
+      return NextResponse.json({ error: 'calendar_unavailable' }, { status: 503 });
+    }
+    let appointment;
+    try {
+      // A little under the 24 hours shown, so filling in the form can't expire it.
+      appointment = await findFreeSlot(appointmentISO, eventDate, BOOKING_LEAD_MS - 3 * 3600000);
+    } catch (e) {
+      console.error('[payments/create] appointment check failed, calendar unavailable:', e);
+      return NextResponse.json({ error: 'calendar_unavailable' }, { status: 503 });
+    }
+    if (!appointment) return NextResponse.json({ error: 'slot_unavailable' }, { status: 409 });
+
     // Recompute the total SERVER-SIDE from the selection with the live prices —
     // never trust a client-sent amount. The venue is re-resolved here too, so
     // transport is priced from server-side coordinates, and the discount code is
@@ -132,6 +160,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: priced.error }, { status: priced.status });
     }
     const { selection: sel, quote, discount, chargedTotal, deposit, prices } = priced;
+    const hasMenu = sel.split
+      ? (sel.split.women === 0 || (sel.split.dishIdsWomen.length > 0 && !!sel.split.decorationWomen)) &&
+        (sel.split.men === 0 || (sel.split.dishIdsMen.length > 0 && !!sel.split.decorationMen))
+      : sel.dishIds.length > 0 && !!sel.decoration;
+    if (!hasMenu) return NextResponse.json({ error: 'selection_incomplete' }, { status: 400 });
+    if (!(await rateLimit('pay:email', email.toLowerCase(), 6, 86400))) return tooManyRequests();
     const venue = quote.venue;
     const totalPrice = quote.total;
     console.info('[payments/create] server total', { totalPrice, chargedTotal, deposit, discount: discount?.code ?? null });
@@ -196,9 +230,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Separate women/men menu: keep Mollie's ~1 KB metadata small — the counts
-    // and the two short id lists (the webhook rebuilds the kitchen lines from
-    // them), and the free-text summary shrinks by the same amount.
+    // Separate women/men menu: the counts and the two short id lists (the
+    // webhook rebuilds the kitchen lines from them).
     const splitMeta = sel.split
       ? {
           split: `${sel.split.women}/${sel.split.men}`,
@@ -209,9 +242,37 @@ export async function POST(request: NextRequest) {
           dm: sel.split.decorationMen ?? '',
         }
       : null;
-    const splitMetaLen = splitMeta
-      ? splitMeta.split.length + splitMeta.mw.length + splitMeta.mm.length + splitMeta.dw.length + splitMeta.dm.length + 50
-      : 0;
+    const metadata = {
+      kind: 'reservation',
+      eventDate,
+      eventStart: eventStart ?? '',
+      eventEnd: eventEnd ?? '',
+      foodTime: foodTime ?? '',
+      eventType: safeEventType,
+      guestCount,
+      totalPrice,
+      discountCode: discount ? discount.code : '',
+      discountAmount: discount ? discount.discountAmount : 0,
+      chargedTotal,
+      deposit,
+      name: fullName || firstName,
+      firstName,
+      lastName,
+      email,
+      phone,
+      address,
+      postcode,
+      city,
+      signhostTransactionId,
+      appt: appointment.startISO,
+      lang: locale,
+      termsAccepted: 1,
+      ...(splitMeta ?? {}),
+    };
+    // Mollie keeps about 1 KB of metadata: the free-text summary gets what is left.
+    const bytes = (v: unknown) => Buffer.byteLength(JSON.stringify(v), 'utf8');
+    let note = cleanText(summary, 450);
+    while (note && bytes({ ...metadata, summary: note }) > 1000) note = note.slice(0, -10).trimEnd();
 
     const mollie = createMollieClient({ apiKey });
     const payment = await mollie.payments.create({
@@ -223,33 +284,7 @@ export async function POST(request: NextRequest) {
       // payment flow works, but no booking/contract is created (that's the
       // webhook's job, which only runs on a public deployment).
       ...(isPublicUrl(baseUrl) ? { webhookUrl: `${baseUrl}/api/payments/webhook` } : {}),
-      metadata: {
-        kind: 'reservation',
-        eventDate,
-        eventStart: eventStart ?? '',
-        eventEnd: eventEnd ?? '',
-        foodTime: foodTime ?? '',
-        eventType: safeEventType,
-        guestCount,
-        totalPrice,
-        discountCode: discount ? discount.code : '',
-        discountAmount: discount ? discount.discountAmount : 0,
-        chargedTotal,
-        deposit,
-        name: fullName || firstName,
-        firstName,
-        lastName,
-        email,
-        phone,
-        address,
-        postcode,
-        city,
-        signhostTransactionId,
-        termsAccepted: termsAccepted ? 1 : 0,
-        // Mollie metadata is capped at ~1 KB; keep the free-text summary short.
-        summary: cleanText(summary, Math.max(150, 450 - splitMetaLen)),
-        ...(splitMeta ?? {}),
-      },
+      metadata: { ...metadata, summary: note },
     });
 
     const checkoutUrl = payment.getCheckoutUrl();

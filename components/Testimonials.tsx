@@ -3,7 +3,7 @@
 import MobileCarousel from './MobileCarousel';
 
 import { motion, useInView } from 'framer-motion';
-import { useRef, useEffect, useState, useMemo } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { useLanguage } from './LanguageProvider';
 
 const useCounter = (end: number, duration: number = 2, isInView: boolean) => {
@@ -93,19 +93,12 @@ export default function Testimonials() {
   const eventsCounter = useCounter(500, 2.5, shouldAnimate);
   const satisfactionCounter = useCounter(98, 2, shouldAnimate);
 
-  type Card = { name: string; role: string; company: string; text: string };
-  const fallbackTestimonials = useMemo<Card[]>(
-    () => [
-      t('testimonials.testimonials.0'),
-      t('testimonials.testimonials.1'),
-      t('testimonials.testimonials.2'),
-    ],
-    [t]
-  );
+  type Card = { name: string; role: string; company: string; text: string; rating: number };
 
-  // Live Google reviews (positive only) merged with fallbacks and shuffled on
-  // each visit, so a different selection shows every time.
-  const [testimonials, setTestimonials] = useState<Card[]>(fallbackTestimonials);
+  // Real Google reviews only, shuffled on each visit. Until they arrive the
+  // three cards stay empty; with fewer than three, only those are shown.
+  const [reviews, setReviews] = useState<Card[] | null>(null);
+  const testimonials: (Card | undefined)[] = reviews ?? [undefined, undefined, undefined];
   const [reviewMeta, setReviewMeta] = useState<{ rating: number | null; total: number | null; url?: string }>({
     rating: null,
     total: null,
@@ -119,27 +112,27 @@ export default function Testimonials() {
         if (!active) return;
         setReviewMeta({ rating: d.rating ?? null, total: d.total ?? null, url: d.url });
         const g: Card[] = (d.reviews ?? []).map(
-          (rv: { author: string; when: string; text: string }) => ({
+          (rv: { author: string; when: string; text: string; rating: number }) => ({
             name: rv.author,
             role: 'Google',
             company: [rv.when, 'via Google'].filter(Boolean).join(' · '),
             text: rv.text.length > 220 ? rv.text.slice(0, 217).trimEnd() + '…' : rv.text,
+            rating: rv.rating,
           })
         );
-        // Prefer real Google reviews only; fall back to the built-ins solely
-        // when Google returns fewer than 3.
-        const base = g.length >= 3 ? g : [...g, ...fallbackTestimonials];
-        for (let i = base.length - 1; i > 0; i--) {
+        for (let i = g.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
-          [base[i], base[j]] = [base[j], base[i]];
+          [g[i], g[j]] = [g[j], g[i]];
         }
-        if (base.length >= 3) setTestimonials(base);
+        setReviews(g);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setReviews([]);
+      });
     return () => {
       active = false;
     };
-  }, [fallbackTestimonials]);
+  }, []);
 
   // Share-an-experience form.
   const [shareOpen, setShareOpen] = useState(false);
@@ -231,7 +224,8 @@ export default function Testimonials() {
 
         {/* Mobile: Horizontal Scrollable Testimonials */}
         <div className="xl:hidden -mx-5 sm:-mx-8">
-          <MobileCarousel label={t('testimonials.kicker')}>
+          {testimonials.length > 0 && (
+            <MobileCarousel label={t('testimonials.kicker')}>
             {testimonials.map((testimonial, index) => (
               <motion.article
                 key={index}
@@ -242,27 +236,28 @@ export default function Testimonials() {
                 className="flex flex-col bg-white/60 border border-[#dcd3c5] p-5 select-none"
               >
                 <div className="flex items-center gap-0.5 text-[#C19A5B] mb-4">
-                  {[...Array(5)].map((_, i) => (
+                  {[...Array(testimonial?.rating ?? 0)].map((_, i) => (
                     <StarIcon key={i} size="xs" />
                   ))}
                 </div>
                 <p className="text-base leading-relaxed text-[#1f1f1f] font-serif font-light mb-4 flex-1">
                   <span aria-hidden="true">&ldquo;</span>
-                  {testimonial.text}
+                  {testimonial?.text}
                   <span aria-hidden="true">&rdquo;</span>
                 </p>
                 <div className="flex items-center gap-3 pt-3 border-t border-[#dcd3c5]">
                   <div className="h-8 w-8 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] flex items-center justify-center text-white text-xs font-medium">
-                    {testimonial.name?.split(' ').map((n: string) => n[0]).join('')}
+                    {testimonial?.name?.split(' ').map((n: string) => n[0]).join('')}
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonial.name}</p>
-                    <p className="text-xs text-[#6c655b]">{testimonial.company}</p>
+                    <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonial?.name}</p>
+                    <p className="text-xs text-[#6c655b]">{testimonial?.company}</p>
                   </div>
                 </div>
               </motion.article>
             ))}
-          </MobileCarousel>
+            </MobileCarousel>
+          )}
 
           {/* CTA Button */}
           <div className="px-5 sm:px-8 mt-4">
@@ -278,7 +273,7 @@ export default function Testimonials() {
 
         {/* Desktop: Original 4-Column Grid */}
         <div className="hidden xl:block">
-          <div className="grid grid-cols-4 gap-4">
+          <div className={`grid gap-4 ${['grid-cols-1', 'grid-cols-2', 'grid-cols-3'][testimonials.length] ?? 'grid-cols-4'}`}>
             {/* Metrics Card */}
             <motion.article
               initial={{ opacity: 0, y: 20 }}
@@ -335,122 +330,128 @@ export default function Testimonials() {
             </motion.article>
 
             {/* Testimonial Column 1 */}
-            <div className="grid grid-rows-[auto_1fr] gap-4">
-              <motion.article
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.2 }}
-                className="flex bg-white/60 border border-[#dcd3c5] p-4 items-center justify-between"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
-                    {testimonials[0]?.name?.split(' ').map((n: string) => n[0]).join('')}
+            {testimonials.length > 0 && (
+              <div className="grid grid-rows-[auto_1fr] gap-4">
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.2 }}
+                  className="flex bg-white/60 border border-[#dcd3c5] p-4 items-center justify-between"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
+                      {testimonials[0]?.name?.split(' ').map((n: string) => n[0]).join('')}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonials[0]?.name}</p>
+                      <p className="text-xs text-[#6c655b]">{testimonials[0]?.company}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonials[0]?.name}</p>
-                    <p className="text-xs text-[#6c655b]">{testimonials[0]?.company}</p>
-                  </div>
-                </div>
-              </motion.article>
+                </motion.article>
 
-              <motion.article
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.25 }}
-                className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-0.5 text-[#C19A5B]">
-                    {[...Array(5)].map((_, i) => (
-                      <StarIcon key={i} />
-                    ))}
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.25 }}
+                  className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
+                >
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-0.5 text-[#C19A5B]">
+                      {[...Array(testimonials[0]?.rating ?? 0)].map((_, i) => (
+                        <StarIcon key={i} />
+                      ))}
+                    </div>
                   </div>
-                </div>
-                <p className="text-[22px] text-right leading-[1.5] text-[#1f1f1f] font-serif font-light">
-                  {testimonials[0]?.text}
-                </p>
-              </motion.article>
-            </div>
+                  <p className="text-[22px] text-right leading-[1.5] text-[#1f1f1f] font-serif font-light">
+                    {testimonials[0]?.text}
+                  </p>
+                </motion.article>
+              </div>
+            )}
 
             {/* Testimonial Column 2 */}
-            <div className="grid grid-rows-[1fr_auto] gap-4">
-              <motion.article
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.3 }}
-                className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
-              >
-                <p className="text-[22px] text-center leading-[1.5] text-[#1f1f1f] font-serif font-light">
-                  {testimonials[1]?.text}
-                </p>
-                <div className="mt-6 flex items-center justify-between">
-                  <div className="flex items-center gap-0.5 text-[#C19A5B]">
-                    {[...Array(5)].map((_, i) => (
-                      <StarIcon key={i} />
-                    ))}
+            {testimonials.length > 1 && (
+              <div className="grid grid-rows-[1fr_auto] gap-4">
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.3 }}
+                  className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
+                >
+                  <p className="text-[22px] text-center leading-[1.5] text-[#1f1f1f] font-serif font-light">
+                    {testimonials[1]?.text}
+                  </p>
+                  <div className="mt-6 flex items-center justify-between">
+                    <div className="flex items-center gap-0.5 text-[#C19A5B]">
+                      {[...Array(testimonials[1]?.rating ?? 0)].map((_, i) => (
+                        <StarIcon key={i} />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              </motion.article>
+                </motion.article>
 
-              <motion.article
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.35 }}
-                className="flex gap-3 bg-white/60 border border-[#dcd3c5] p-4 items-center"
-              >
-                <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
-                  {testimonials[1]?.name?.split(' ').map((n: string) => n[0]).join('')}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonials[1]?.name}</p>
-                  <p className="text-xs text-[#6c655b]">{testimonials[1]?.company}</p>
-                </div>
-              </motion.article>
-            </div>
-
-            {/* Testimonial Column 3 */}
-            <div className="grid grid-rows-[auto_1fr] gap-4">
-              <motion.article
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.4 }}
-                className="flex bg-white/60 border border-[#dcd3c5] p-4 items-center justify-between"
-              >
-                <div className="flex items-center gap-3">
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.35 }}
+                  className="flex gap-3 bg-white/60 border border-[#dcd3c5] p-4 items-center"
+                >
                   <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
-                    {testimonials[2]?.name?.split(' ').map((n: string) => n[0]).join('')}
+                    {testimonials[1]?.name?.split(' ').map((n: string) => n[0]).join('')}
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonials[2]?.name}</p>
-                    <p className="text-xs text-[#6c655b]">{testimonials[2]?.role}</p>
+                    <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonials[1]?.name}</p>
+                    <p className="text-xs text-[#6c655b]">{testimonials[1]?.company}</p>
                   </div>
-                </div>
-              </motion.article>
+                </motion.article>
+              </div>
+            )}
 
-              <motion.article
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.6, delay: 0.45 }}
-                className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-0.5 text-[#C19A5B]">
-                    {[...Array(5)].map((_, i) => (
-                      <StarIcon key={i} />
-                    ))}
+            {/* Testimonial Column 3 */}
+            {testimonials.length > 2 && (
+              <div className="grid grid-rows-[auto_1fr] gap-4">
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.4 }}
+                  className="flex bg-white/60 border border-[#dcd3c5] p-4 items-center justify-between"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
+                      {testimonials[2]?.name?.split(' ').map((n: string) => n[0]).join('')}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-[#1f1f1f] leading-tight">{testimonials[2]?.name}</p>
+                      <p className="text-xs text-[#6c655b]">{testimonials[2]?.role}</p>
+                    </div>
                   </div>
-                </div>
-                <p className="text-[22px] text-right leading-[1.5] text-[#1f1f1f] font-serif font-light">
-                  {testimonials[2]?.text}
-                </p>
-              </motion.article>
-            </div>
+                </motion.article>
+
+                <motion.article
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ duration: 0.6, delay: 0.45 }}
+                  className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
+                >
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-0.5 text-[#C19A5B]">
+                      {[...Array(testimonials[2]?.rating ?? 0)].map((_, i) => (
+                        <StarIcon key={i} />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-[22px] text-right leading-[1.5] text-[#1f1f1f] font-serif font-light">
+                    {testimonials[2]?.text}
+                  </p>
+                </motion.article>
+              </div>
+            )}
           </div>
 
           {/* Bottom Stats - Desktop only */}

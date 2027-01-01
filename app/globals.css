@@ -448,17 +448,112 @@ html:has(dialog[open]) {
   }
 }
 
-/* Menu builder entrance: glazed zellige around a quiet middle */
-.menu-zellige {
-  background: url('/images/menu-builder/zellige.webp') center / 800px 600px;
-  opacity: 0.8;
-  -webkit-mask-image: linear-gradient(to bottom, #000 90px, transparent 190px, transparent calc(100% - 190px), #000 calc(100% - 90px));
-  mask-image: linear-gradient(to bottom, #000 90px, transparent 190px, transparent calc(100% - 190px), #000 calc(100% - 90px));
+/* Menu builder entrance: caftan cloth. The ground runs from the colour of the
+   section above to the colour of the one below, so there is no edge between them. */
+.kaftan {
+  --braid: 92px; /* heart of the braid, from the edge of the section */
+  --glow: radial-gradient(ellipse 70% 45% at 50% 42%, rgb(255 251 242 / 0.6), transparent);
+  background: var(--glow), linear-gradient(#f6ece2, #ebe6dc);
 }
-@media (min-width: 1024px) {
-  .menu-zellige {
-    background-size: 1200px 900px;
-    -webkit-mask-image: radial-gradient(ellipse 620px 440px at center, transparent 62%, #000 100%);
-    mask-image: radial-gradient(ellipse 620px 440px at center, transparent 62%, #000 100%);
+.kaftan-weave {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+  background: url('/images/menu-builder/kaftan-weave.webp') 0 0 / 120px 120px;
+  mask-image: linear-gradient(transparent, #000 160px, #000 calc(100% - 160px), transparent);
+}
+.kaftan-zellige {
+  position: absolute;
+  inset-inline: 0;
+  height: calc(var(--braid) - 20px);
+  background: url('/images/menu-builder/kaftan-zellige.webp') center top -7px / 58px 58px;
+  mask-image: linear-gradient(rgb(0 0 0 / 0.2), #000 90%);
+}
+.kaftan-braid {
+  position: absolute;
+  inset-inline: 0;
+  height: 56px;
+  overflow: clip;
+}
+.kaftan-zellige.kaftan-start { top: 0; }
+.kaftan-zellige.kaftan-end { bottom: 0; background-position: center bottom -7px; mask-image: linear-gradient(#000 10%, rgb(0 0 0 / 0.2)); }
+.kaftan-braid.kaftan-start { top: calc(var(--braid) - 28px); }
+.kaftan-braid.kaftan-end { bottom: calc(var(--braid) - 28px); }
+.kaftan-cord,
+.kaftan-coil {
+  background: url('/images/menu-builder/kaftan-braid-h.webp') 0 center / 182px 56px;
+}
+.kaftan-cord { position: absolute; inset: 0; }
+.kaftan-roll { position: absolute; inset: 0; visibility: hidden; }
+/* what is still rolled up: a small drum that turns and gets thinner on its way */
+.kaftan-coil {
+  position: absolute;
+  top: 7px;
+  right: -13px;
+  width: 26px;
+  height: 42px;
+  border-radius: 5px;
+  background-color: #e0cbae;
+  box-shadow: inset 6px 0 7px -3px rgb(128 88 58 / 0.45), inset -7px 0 8px -3px rgb(128 88 58 / 0.6), 3px 3px 8px rgb(96 64 40 / 0.25);
+}
+.kaftan-sweets {
+  mask-image: linear-gradient(transparent, rgb(0 0 0 / 0.16) 15%, rgb(0 0 0 / 0.5) 30%, rgb(0 0 0 / 0.84) 45%, #000 60%, #000 86%, transparent);
+}
+@media (min-width: 768px) {
+  .kaftan { --braid: max(9vw, 50% - 484px); }
+  .kaftan-middle { margin-inline: calc(var(--braid) + 21px); }
+  .kaftan-zellige,
+  .kaftan-braid {
+    inset-block: 0;
+    height: auto;
+    mask-image: linear-gradient(transparent, rgb(0 0 0 / 0.16) 45px, rgb(0 0 0 / 0.5) 95px, rgb(0 0 0 / 0.84) 145px, #000 190px, #000 calc(100% - 190px), rgb(0 0 0 / 0.84) calc(100% - 145px), rgb(0 0 0 / 0.5) calc(100% - 95px), rgb(0 0 0 / 0.16) calc(100% - 45px), transparent) !important;
+  }
+  .kaftan-zellige { width: calc(var(--braid) - 25px); background-size: 104px 104px; }
+  .kaftan-zellige.kaftan-start { inset-inline: 0 auto; background-position: right -52px top; }
+  .kaftan-zellige.kaftan-end { inset-inline: auto 0; background-position: left -52px top; }
+  .kaftan-braid { width: 64px; }
+  .kaftan-braid.kaftan-start { inset: 0 auto 0 calc(var(--braid) - 32px); }
+  .kaftan-braid.kaftan-end { inset: 0 calc(var(--braid) - 32px) 0 auto; }
+  .kaftan-cord,
+  .kaftan-coil { background: url('/images/menu-builder/kaftan-braid-v.webp') center 0 / 64px 208px; }
+  .kaftan-coil {
+    top: auto;
+    right: auto;
+    bottom: -16px;
+    left: 8px;
+    width: 48px;
+    height: 34px;
+    background-color: #e0cbae;
+    box-shadow: inset 0 7px 8px -3px rgb(128 88 58 / 0.45), inset 0 -9px 10px -3px rgb(128 88 58 / 0.6), 3px 5px 10px rgb(96 64 40 / 0.25);
+  }
+  .kaftan-sweets {
+    mask-image: linear-gradient(transparent, rgb(0 0 0 / 0.16) 13%, rgb(0 0 0 / 0.5) 27%, rgb(0 0 0 / 0.84) 41%, #000 54%, #000 74%, rgb(0 0 0 / 0.84) 80%, rgb(0 0 0 / 0.5) 87%, rgb(0 0 0 / 0.16) 94%, transparent), linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+    mask-composite: intersect;
   }
 }
+/* the braid unrolls: top strip from the left, bottom strip from the right; on wide screens downwards */
+.kaftan-braid {
+  --hidden: inset(0 100% 0 0);
+  --back: translateX(-100%);
+  --turn: 364px center;
+  --thin: scaleX(0.4);
+  --time: 2s;
+}
+.kaftan-braid.kaftan-end { scale: -1 1; }
+@media (min-width: 768px) {
+  .kaftan-braid {
+    --hidden: inset(0 0 100% 0);
+    --back: translateY(-100%);
+    --turn: center 832px;
+    --thin: scaleY(0.4);
+    --time: 2.8s;
+  }
+  .kaftan-braid.kaftan-end { scale: none; }
+}
+[data-braid='rolled'] .kaftan-cord { clip-path: var(--hidden); }
+[data-braid='unrolling'] .kaftan-cord { animation: kaftanCord var(--time) cubic-bezier(0.45, 0.05, 0.25, 1) both; }
+[data-braid='unrolling'] .kaftan-roll { animation: kaftanRoll var(--time) cubic-bezier(0.45, 0.05, 0.25, 1) both; }
+[data-braid='unrolling'] .kaftan-coil { animation: kaftanCoil var(--time) cubic-bezier(0.45, 0.05, 0.25, 1) both; }
+@keyframes kaftanCord { from { clip-path: var(--hidden); } to { clip-path: inset(0); } }
+@keyframes kaftanRoll { from { transform: var(--back); visibility: visible; } to { transform: none; visibility: hidden; } }
+@keyframes kaftanCoil { to { transform: var(--thin); background-position: var(--turn); } }

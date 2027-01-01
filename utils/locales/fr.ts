@@ -249,7 +249,7 @@ const fr = {
   menuBuilder: {
     kicker: 'Créateur de Menu',
     title: 'Concevez votre expérience',
-    description: 'Des amuse-bouches au dessert, vous choisissez ce qui arrive sur la table. Vous indiquez aussi ici la date, le lieu, vos invités et la décoration.',
+    description: 'Choisissez vous-même vos plats, des amuse-bouches au dessert.',
     stepOf: 'Étape {current} sur {total}',
     appetizerHint: 'Choisissez 2 amuse-bouches max — 2 amuse-bouches basic sont inclus',
     imageDisclaimer: 'Les images sont à titre d’illustration et peuvent différer du plat réel.',
@@ -804,26 +804,6 @@ const fr = {
     kicker: 'Excellence Client',
     title: 'Témoignages.',
     subtitle: 'Fait confiance par des clients exigeants pour un service traiteur exceptionnel',
-    testimonials: {
-      '0': {
-        name: 'Sophie Laurent',
-        role: 'Directrice Événements Corporate',
-        company: 'Hermès Paris',
-        text: 'Lila Catering a transformé notre dîner exécutif en une expérience inoubliable. L\'attention aux détails et les saveurs marocaines authentiques ont dépassé toutes les attentes.',
-      },
-      '1': {
-        name: 'David van Berg',
-        role: 'Planificateur de Mariages',
-        company: 'Elite Events',
-        text: 'Le service impeccable et la présentation exquise ont rendu la journée spéciale du couple vraiment magique. Chaque plat était une œuvre d\'art.',
-      },
-      '2': {
-        name: 'Isabella Romano',
-        role: 'Directrice des Opérations',
-        company: 'Four Seasons Hotel',
-        text: 'Leur engagement envers la qualité et leur technique raffinée les distinguent. Nous faisons confiance à Lila Catering pour nos événements les plus prestigieux.',
-      },
-    },
     stats: {
       years: 'années',
       events: 'Événements organisés',

@@ -249,7 +249,7 @@ const nl = {
   menuBuilder: {
     kicker: 'Menu samenstellen',
     title: 'Stel uw eigen menu samen',
-    description: 'Van hapjes tot dessert kiest u zelf wat er op tafel komt. Ook de datum, de locatie, uw gasten en de decoratie regelt u hier.',
+    description: 'Kies zelf uw gerechten, van hapjes tot dessert.',
     stepOf: 'Stap {current} van {total}',
     appetizerHint: 'Kies maximaal 2 hapjes — 2 basic hapjes zijn inbegrepen',
     imageDisclaimer: 'Afbeeldingen zijn ter illustratie en kunnen afwijken van het werkelijke gerecht.',
@@ -804,26 +804,6 @@ const nl = {
     kicker: 'Wat klanten zeggen',
     title: 'Ervaringen.',
     subtitle: 'Vertrouwd door klanten die het beste verwachten',
-    testimonials: {
-      '0': {
-        name: 'Sophie Laurent',
-        role: 'Eventmanager',
-        company: 'Hermès Paris',
-        text: 'Lila Catering maakte van ons zakelijke diner een onvergetelijke ervaring. De aandacht voor detail en de authentieke Marokkaanse smaken overtroffen al onze verwachtingen.',
-      },
-      '1': {
-        name: 'David van Berg',
-        role: 'Weddingplanner',
-        company: 'Elite Events',
-        text: 'De vlekkeloze service en prachtige presentatie maakten de bruiloft van ons bruidspaar werkelijk magisch. Elk gerecht was een kunstwerk.',
-      },
-      '2': {
-        name: 'Isabella Romano',
-        role: 'Operationeel directeur',
-        company: 'Four Seasons Hotel',
-        text: 'Hun toewijding aan kwaliteit en vakmanschap maakt het verschil. Voor onze belangrijkste evenementen kiezen wij altijd voor Lila Catering.',
-      },
-    },
     stats: {
       years: 'jaar',
       events: 'Verzorgde evenementen',

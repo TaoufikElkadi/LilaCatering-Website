@@ -249,7 +249,7 @@ const en = {
   menuBuilder: {
     kicker: 'Menu Builder',
     title: 'Design your experience',
-    description: 'From bites to dessert, you choose what goes on the table. You also set the date, location, guests and decoration here.',
+    description: 'Choose your own dishes, from bites to dessert.',
     stepOf: 'Step {current} of {total}',
     appetizerHint: 'Choose up to 2 appetizers — 2 basic appetizers are included',
     imageDisclaimer: 'Images are for illustration and may differ from the actual dish.',
@@ -804,26 +804,6 @@ const en = {
     kicker: 'Client Excellence',
     title: 'Testimonials.',
     subtitle: 'Trusted by discerning clients for exceptional catering',
-    testimonials: {
-      '0': {
-        name: 'Sophie Laurent',
-        role: 'Corporate Event Manager',
-        company: 'Hermès Paris',
-        text: 'Lila Catering transformed our executive dinner into an unforgettable experience. The attention to detail and authentic Moroccan flavors exceeded all expectations.',
-      },
-      '1': {
-        name: 'David van Berg',
-        role: 'Wedding Planner',
-        company: 'Elite Events',
-        text: 'The seamless service and exquisite presentation made our couple\'s special day truly magical. Every dish was a work of art.',
-      },
-      '2': {
-        name: 'Isabella Romano',
-        role: 'Director of Operations',
-        company: 'Four Seasons Hotel',
-        text: 'Their commitment to quality and refined technique sets them apart. We trust Lila Catering for our most prestigious events.',
-      },
-    },
     stats: {
       years: 'years',
       events: 'Events Catered',

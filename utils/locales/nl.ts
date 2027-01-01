@@ -150,7 +150,7 @@ const nl = {
     ctaText: 'Vertel ons wat u viert en kies de gerechten die daarbij passen.',
     ctaButton: 'Stel uw menu samen',
     alts: {
-      hall: 'Marokkaanse zithoek met groene stof, crème gordijnen en zachte lampen',
+      bowls: 'Medewerker van Lila Catering met vijf beschilderde schalen vol gerechten',
       table: 'Gedekte ronde tafel met bloemen en een groene lamp voor de Moorse bogen',
       pastry: 'Rond opgerold Marokkaans gebak met amandelen',
       tea: 'Medewerker van Lila Catering schenkt muntthee in vanaf hoogte',
@@ -249,7 +249,7 @@ const nl = {
   menuBuilder: {
     kicker: 'Menu samenstellen',
     title: 'Stel uw eigen menu samen',
-    description: 'Doorloop de stappen om het menu, de details en de datum van uw evenement te bepalen.',
+    description: 'Van hapjes tot dessert kiest u zelf wat er op tafel komt. Ook de datum, de locatie, uw gasten en de decoratie regelt u hier.',
     stepOf: 'Stap {current} van {total}',
     appetizerHint: 'Kies maximaal 2 hapjes — 2 basic hapjes zijn inbegrepen',
     imageDisclaimer: 'Afbeeldingen zijn ter illustratie en kunnen afwijken van het werkelijke gerecht.',

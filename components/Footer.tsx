@@ -86,9 +86,8 @@ export default function Footer() {
         className="absolute inset-0"
         style={{ background: 'linear-gradient(to bottom, #ebe6dc 0px, #ece1d5 340px)' }}
       />
-      {/* Carved zellige arch (left) and hanging lantern with olive branches (right) —
-          cropped from the design reference. Each wrapper fades the image top so the
-          arch/plants melt in; the inner image fades on its inner side. */}
+      {/* Carved zellige arch (left): the wrapper fades its top, the image its inner
+          side. Brass lantern from Lila's own film (right): the fade is in the file. */}
       <div
         className="pointer-events-none absolute left-0 top-0 h-full opacity-25 lg:opacity-100"
         style={{
@@ -111,27 +110,9 @@ export default function Footer() {
           }}
         />
       </div>
-      <div
-        className="pointer-events-none absolute right-0 top-0 h-full hidden lg:block"
-        style={{
-          WebkitMaskImage:
-            'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.3) 150px, rgba(0,0,0,0.75) 240px, #000 320px)',
-          maskImage:
-            'linear-gradient(to bottom, transparent 0px, rgba(0,0,0,0.3) 150px, rgba(0,0,0,0.75) 240px, #000 320px)',
-        }}
-      >
+      <div className="pointer-events-none absolute right-0 top-0 hidden h-full min-[1440px]:block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/footer/lantern.jpg"
-          loading="lazy"
-          alt=""
-          aria-hidden="true"
-          className="block h-full w-auto select-none"
-          style={{
-            WebkitMaskImage: 'linear-gradient(to left, #000 62%, transparent)',
-            maskImage: 'linear-gradient(to left, #000 62%, transparent)',
-          }}
-        />
+        <img src="/footer/lantern-brass.webp" loading="lazy" alt="" aria-hidden="true" className="block h-full w-auto select-none" />
       </div>
 
       <div className="relative max-w-7xl mx-auto px-5 sm:px-6 lg:px-12 py-10 lg:py-16">

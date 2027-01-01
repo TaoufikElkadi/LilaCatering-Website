@@ -150,7 +150,7 @@ const en = {
     ctaText: 'Tell us what you are celebrating and choose the dishes to go with it.',
     ctaButton: 'Create your menu',
     alts: {
-      hall: 'Moroccan seating area with green fabric, cream drapes and soft lamps',
+      bowls: 'A Lila Catering team member with five painted bowls full of food',
       table: 'Round table set with flowers and a green lamp in front of Moorish arches',
       pastry: 'Round coiled Moroccan pastry with almonds',
       tea: 'A Lila Catering team member pouring mint tea from a height',
@@ -249,7 +249,7 @@ const en = {
   menuBuilder: {
     kicker: 'Menu Builder',
     title: 'Design your experience',
-    description: 'Move through each step to shape the menu, details, and date for your event.',
+    description: 'From bites to dessert, you choose what goes on the table. You also set the date, location, guests and decoration here.',
     stepOf: 'Step {current} of {total}',
     appetizerHint: 'Choose up to 2 appetizers — 2 basic appetizers are included',
     imageDisclaimer: 'Images are for illustration and may differ from the actual dish.',

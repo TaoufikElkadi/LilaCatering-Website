@@ -150,7 +150,7 @@ const fr = {
     ctaText: 'Dites-nous ce que vous fêtez et choisissez les plats qui s’y accordent.',
     ctaButton: 'Composez votre menu',
     alts: {
-      hall: 'Salon marocain aux tissus verts, rideaux crème et lampes douces',
+      bowls: 'Un membre de l’équipe Lila Catering avec cinq plats peints bien garnis',
       table: 'Table ronde dressée avec des fleurs et une lampe verte devant des arches mauresques',
       pastry: 'Pâtisserie marocaine roulée en spirale aux amandes',
       tea: 'Une membre de l’équipe Lila Catering verse le thé à la menthe de haut',
@@ -249,7 +249,7 @@ const fr = {
   menuBuilder: {
     kicker: 'Créateur de Menu',
     title: 'Concevez votre expérience',
-    description: 'Parcourez chaque étape pour composer le menu, les détails et la date de votre événement.',
+    description: 'Des amuse-bouches au dessert, vous choisissez ce qui arrive sur la table. Vous indiquez aussi ici la date, le lieu, vos invités et la décoration.',
     stepOf: 'Étape {current} sur {total}',
     appetizerHint: 'Choisissez 2 amuse-bouches max — 2 amuse-bouches basic sont inclus',
     imageDisclaimer: 'Les images sont à titre d’illustration et peuvent différer du plat réel.',

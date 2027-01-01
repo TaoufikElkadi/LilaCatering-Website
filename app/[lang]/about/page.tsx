@@ -190,24 +190,26 @@ export default function About() {
 
   return (
     <main className="relative overflow-x-clip bg-[#f6f2ec] text-[#1f1f1f]">
-      {/* Opening: the hall dissolves into the page, like the homepage video */}
-      <section ref={heroRef} className="relative overflow-hidden pt-16 sm:pt-[72px] lg:pt-[124px]">
-        <div
-          className="relative h-[58svh] min-h-[380px] overflow-hidden lg:h-[66vh] lg:min-h-[460px]"
-          style={{ maskImage: 'linear-gradient(to bottom, #000 58%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, #000 58%, transparent)' }}
-        >
+      {/* Opening: the dishes being carried in, with the title on a plain sheet */}
+      <section ref={heroRef} className="relative bg-[#f6f2ec] pt-16 sm:pt-[72px] lg:bg-[#EBE6DC] lg:pt-[124px]">
+        <div className="relative h-[60svh] min-h-[400px] overflow-hidden sm:h-[64svh] lg:h-[calc(100svh-180px)] lg:ml-auto lg:min-h-[500px] lg:max-h-[960px] lg:w-[62%]">
           <motion.div style={{ y: heroY }} className="absolute inset-0">
             <motion.div
-              initial={{ scale: 1.09 }}
-              animate={{ scale: ready ? 1 : 1.09 }}
-              transition={{ duration: reduce ? 0 : 2.6, ease: EASE }}
+              initial={{ scale: 1.06 }}
+              animate={{ scale: ready ? 1 : 1.06 }}
+              transition={{ duration: reduce ? 0 : 2.4, ease: EASE }}
               className="absolute inset-0"
             >
-              <Image src="/gallery/g-06.jpg" alt={s('alts.hall')} fill priority sizes="100vw" quality={82} className="object-cover object-[50%_70%] lg:object-[50%_56%]" />
+              <Image src="/gallery/g-40.jpg" alt={s('alts.bowls')} fill priority sizes="(min-width: 1024px) 62vw, 100vw" quality={82} className="object-cover object-[50%_62%] lg:object-[50%_74%]" />
             </motion.div>
           </motion.div>
         </div>
-        <div className="relative mx-auto -mt-6 max-w-[1280px] px-6 sm:px-10 lg:-mt-10">
+        <motion.div
+          initial={{ y: 28 }}
+          animate={{ y: ready ? 0 : 28 }}
+          transition={{ duration: reduce ? 0 : 1.1, ease: EASE }}
+          className="relative -mt-[88px] mr-[28%] max-[359px]:mr-[8%] bg-[#f6f2ec] px-6 pt-6 sm:mr-[40%] sm:px-10 lg:absolute lg:bottom-0 lg:left-[max(0px,calc((100vw-1280px)/2-16px))] lg:mr-0 lg:mt-0 lg:w-[min(664px,50vw)] lg:px-14 lg:pb-9 lg:pt-11"
+        >
           <h1 className="font-serif text-5xl leading-tight sm:text-6xl lg:text-[76px]">
             <RisingWords text={s('title')} play={ready} delay={0.15} />
           </h1>
@@ -215,11 +217,11 @@ export default function About() {
             initial={{ opacity: 0 }}
             animate={{ opacity: ready ? 1 : 0 }}
             transition={reduce ? { duration: 0 } : { duration: 1.2, delay: 0.7 }}
-            className="mt-4 max-w-[620px] text-pretty font-serif text-base leading-relaxed text-[#2b2925] sm:text-lg"
+            className="mt-3 w-[calc(100vw-3rem)] max-w-[620px] text-pretty font-serif text-base leading-relaxed text-[#2b2925] sm:w-[calc(100vw-5rem)] sm:text-lg lg:w-auto"
           >
             {s('intro')}
           </motion.p>
-        </div>
+        </motion.div>
       </section>
 
       {/* Our journey */}

@@ -448,9 +448,17 @@ html:has(dialog[open]) {
   }
 }
 
+/* Menu builder entrance: glazed zellige around a quiet middle */
+.menu-zellige {
+  background: url('/images/menu-builder/zellige.webp') center / 800px 600px;
+  opacity: 0.8;
+  -webkit-mask-image: linear-gradient(to bottom, #000 90px, transparent 190px, transparent calc(100% - 190px), #000 calc(100% - 90px));
+  mask-image: linear-gradient(to bottom, #000 90px, transparent 190px, transparent calc(100% - 190px), #000 calc(100% - 90px));
+}
 @media (min-width: 1024px) {
-  #menu-builder .menu-builder-inner {
-    --arch-width: clamp(90px, calc((100vw - 1248px) / 2 + 30px), 280px);
-    max-width: min(1180px, calc(100vw - 2 * var(--arch-width) - 72px));
+  .menu-zellige {
+    background-size: 1200px 900px;
+    -webkit-mask-image: radial-gradient(ellipse 620px 440px at center, transparent 62%, #000 100%);
+    mask-image: radial-gradient(ellipse 620px 440px at center, transparent 62%, #000 100%);
   }
 }

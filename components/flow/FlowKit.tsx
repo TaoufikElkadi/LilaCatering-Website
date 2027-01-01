@@ -90,7 +90,7 @@ export function FlowHero({
           transition={{ duration: 0.45, ease: FLOW_EASE }}
           className="absolute inset-0 -z-20"
         >
-          <Image src={image} alt="" fill priority draggable={false} sizes="(min-width: 1024px) 40vw, 100vw" className="object-cover" style={{ objectPosition: position }} />
+          <Image src={image} alt="" fill priority draggable={false} sizes={FLOW_HERO_SIZES} className="object-cover" style={{ objectPosition: position }} />
         </motion.div>
       </AnimatePresence>
       <div
@@ -163,6 +163,7 @@ export function FlowSwitch({ on }: { on: boolean }) {
 }
 
 /** Event photos (own gallery work), shared by the type list and the header. */
+export const FLOW_HERO_SIZES = '(min-width: 1024px) 40vw, 100vw';
 export const FLOW_EVENT_IMAGES: Record<string, string> = {
   wedding: '/gallery/g-47.jpg',
   engagement: '/gallery/g-27.jpg',

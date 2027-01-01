@@ -3,7 +3,7 @@ import autoTable, { type RowInput, type UserOptions } from 'jspdf-autotable';
 import { MenuItem, type MenuCategory } from '@/data/menuData';
 import { EventType } from '@/components/EventTypeSelector';
 import { DecorationSelection } from '@/components/DecorationSelector';
-import { getTranslation, fillPriceText, Lang } from './translations';
+import { fillPriceText, type Lang } from './translate';
 import {
   dishSurcharge,
   type DecorationCost,
@@ -35,6 +35,8 @@ interface OfferteData {
   /** Live public prices for the line items and the footer text. */
   prices: PublicPrices;
   lang?: Lang;
+  /** The active language's texts (useLanguage().t). */
+  t: (path: string) => string;
   /**
    * Separate women/men menu. When set, each course lists the women's and the
    * men's dishes with their own portion counts (selectedItems = the union).
@@ -109,7 +111,7 @@ const spacedWidth = (doc: jsPDF, text: string, charSpace: number) =>
 
 export const generateOffertePDF = (data: OfferteData): jsPDF => {
   const lang: Lang = data.lang || 'en';
-  const t = (path: string): string => getTranslation(lang, path);
+  const t = data.t;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const docTitle = t('menuBuilder.pdf.header.title');
 

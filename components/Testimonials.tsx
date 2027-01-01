@@ -199,7 +199,7 @@ export default function Testimonials() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, margin: '-50px' }}
           transition={{ duration: 0.6, delay: 0.1 }}
-          className="xl:hidden grid grid-cols-3 gap-1 sm:gap-3 mb-6 bg-white/60 backdrop-blur-sm border border-[#dcd3c5] px-1 py-4 sm:px-4"
+          className="xl:hidden grid grid-cols-3 gap-1 sm:gap-3 mb-6 bg-white/60 border border-[#dcd3c5] px-1 py-4 sm:px-4"
         >
           <div className="text-center">
             <div ref={yearsCounter.ref} className="flex flex-col items-center gap-1">
@@ -239,7 +239,7 @@ export default function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.3 }}
-                className="flex flex-col bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-5 select-none"
+                className="flex flex-col bg-white/60 border border-[#dcd3c5] p-5 select-none"
               >
                 <div className="flex items-center gap-0.5 text-[#C19A5B] mb-4">
                   {[...Array(5)].map((_, i) => (
@@ -285,7 +285,7 @@ export default function Testimonials() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, delay: 0.1 }}
-              className="flex flex-col min-h-[420px] bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-6 justify-between"
+              className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
             >
               <div className="space-y-5">
                 <div ref={yearsCounter.ref} className="flex items-end gap-2">
@@ -341,7 +341,7 @@ export default function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: 0.2 }}
-                className="flex bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-4 items-center justify-between"
+                className="flex bg-white/60 border border-[#dcd3c5] p-4 items-center justify-between"
               >
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
@@ -359,7 +359,7 @@ export default function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: 0.25 }}
-                className="flex flex-col min-h-[420px] bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-6 justify-between"
+                className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
               >
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-0.5 text-[#C19A5B]">
@@ -381,7 +381,7 @@ export default function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: 0.3 }}
-                className="flex flex-col min-h-[420px] bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-6 justify-between"
+                className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
               >
                 <p className="text-[22px] text-center leading-[1.5] text-[#1f1f1f] font-serif font-light">
                   {testimonials[1]?.text}
@@ -400,7 +400,7 @@ export default function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: 0.35 }}
-                className="flex gap-3 bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-4 items-center"
+                className="flex gap-3 bg-white/60 border border-[#dcd3c5] p-4 items-center"
               >
                 <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
                   {testimonials[1]?.name?.split(' ').map((n: string) => n[0]).join('')}
@@ -419,7 +419,7 @@ export default function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: 0.4 }}
-                className="flex bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-4 items-center justify-between"
+                className="flex bg-white/60 border border-[#dcd3c5] p-4 items-center justify-between"
               >
                 <div className="flex items-center gap-3">
                   <div className="h-9 w-9 bg-gradient-to-br from-[#C19A5B] to-[#D0A15A] border border-[#C19A5B]/30 flex items-center justify-center text-white text-xs font-medium">
@@ -437,7 +437,7 @@ export default function Testimonials() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.6, delay: 0.45 }}
-                className="flex flex-col min-h-[420px] bg-white/60 backdrop-blur-sm border border-[#dcd3c5] p-6 justify-between"
+                className="flex flex-col min-h-[420px] bg-white/60 border border-[#dcd3c5] p-6 justify-between"
               >
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-0.5 text-[#C19A5B]">

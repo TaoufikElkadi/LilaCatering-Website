@@ -7,7 +7,7 @@
 
 import { createContext, useCallback, useContext, type ReactNode } from 'react';
 import type { PublicPrices } from '@/lib/price-config';
-import { fillPriceText } from '@/utils/translations';
+import { fillPriceText } from '@/utils/translate';
 import { useLanguage } from './LanguageProvider';
 
 const PricesContext = createContext<PublicPrices | null>(null);

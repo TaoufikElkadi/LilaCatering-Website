@@ -4,15 +4,12 @@ const nextConfig = {
 
   // Image optimization
   images: {
-    // AVIF is deliberately omitted: its encoder stalls indefinitely on these
-    // large, soft-gradient stills (and on anything with an alpha channel), and
-    // what it does return is visibly hazy. WebP encodes fast and looks clean.
-    formats: ['image/webp'],
-    deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048],
-    imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-    // Buiten Vercel worden alleen de hier genoemde kwaliteiten geaccepteerd.
-    qualities: [70, 75, 78, 80, 82, 85],
-    minimumCacheTTL: 60 * 60 * 24 * 365, // 1 year
+    // Photos are made in all sizes beforehand (scripts/build-images.mjs), as
+    // WebP only. These widths must match lib/image-widths.json.
+    loader: 'custom',
+    loaderFile: './lib/image-loader.ts',
+    deviceSizes: [640, 828, 1080, 1440, 1920],
+    imageSizes: [64, 128, 256, 384],
   },
 
   // Compression

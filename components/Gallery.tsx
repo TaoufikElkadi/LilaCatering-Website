@@ -24,6 +24,8 @@ const galleryItems = Array.from({ length: GALLERY_COUNT }, (_, idx) => {
       : m === 3 || m === 6
         ? 'md:col-span-1 md:row-span-2'
         : 'md:col-span-1 md:row-span-1';
+  // Row heights are fixed (280px), so narrow windows still need a minimum.
+  const desktopSizes = m === 0 ? 'max(50vw, 576px)' : m === 3 || m === 6 ? 'max(25vw, 384px)' : 'max(25vw, 280px)';
   const mobileSpan = m === 0 ? 'col-span-2 row-span-2' : 'col-span-1';
   return {
     id,
@@ -31,6 +33,7 @@ const galleryItems = Array.from({ length: GALLERY_COUNT }, (_, idx) => {
     alt: 'Lila Catering',
     mobileSpan,
     desktopSpan,
+    desktopSizes,
   };
 });
 
@@ -97,7 +100,7 @@ export function MobileGallery({ standalone = false }: { standalone?: boolean }) 
           <button key={photo.id} type="button" onClick={() => setIndex(i)}
             aria-label={`${t('gallery.title')} ${i + 1} / ${photos.length}`}
             className={`relative overflow-hidden bg-[#dcd3c5] ${i === 0 ? 'col-span-2 aspect-[3/2] sm:row-span-2 sm:aspect-auto' : 'aspect-[5/4]'}`}>
-            <Image src={photo.image} alt="" fill sizes={i === 0 ? '(max-width: 639px) 100vw, 50vw' : '(max-width: 639px) 50vw, 25vw'} className="object-cover" placeholder="blur" blurDataURL={BLUR_DATA_URL} />
+            <Image src={photo.image} alt="" fill sizes={i === 0 ? '(max-width: 639px) calc(100vw - 40px), 50vw' : '(max-width: 639px) 50vw, 25vw'} className="object-cover" placeholder="blur" blurDataURL={BLUR_DATA_URL} />
             {i === 0 && <Maximize2 aria-hidden className="absolute bottom-3 right-3 h-9 w-9 rounded-full bg-black/50 p-2.5 text-white" />}
           </button>
         ))}
@@ -193,7 +196,7 @@ export default function Gallery() {
                   alt={item.alt}
                   fill
                   className="object-cover"
-                  sizes="(max-width: 640px) 50vw, (max-width: 768px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                  sizes={item.desktopSizes}
                   quality={75}
                   loading="lazy"
                   placeholder="blur"

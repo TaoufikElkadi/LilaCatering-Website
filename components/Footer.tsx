@@ -101,6 +101,7 @@ export default function Footer() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/footer/arch.jpg"
+          loading="lazy"
           alt=""
           aria-hidden="true"
           className="block h-full w-auto select-none"
@@ -122,6 +123,7 @@ export default function Footer() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/footer/lantern.jpg"
+          loading="lazy"
           alt=""
           aria-hidden="true"
           className="block h-full w-auto select-none"

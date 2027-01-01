@@ -8,7 +8,7 @@ import { useLanguage } from './LanguageProvider';
 import { decorationImages, type DecorationId, type DecorationPrice } from '@/lib/decoration';
 import DecorationGallery from './DecorationGallery';
 import type { PublicPrices } from '@/lib/price-config';
-import { formatPriceText, type Lang } from '@/utils/translations';
+import { formatPriceText, type Lang } from '@/utils/translate';
 import { usePrices } from './PricesProvider';
 import { FlowMark, flow } from './flow/FlowKit';
 
@@ -38,6 +38,8 @@ const CATEGORY_OF: Record<DecorationCollectionId, DecorationCategoryId> = DECORA
   },
   {} as Record<DecorationCollectionId, DecorationCategoryId>
 );
+
+export const DECORATION_SIZES = '(min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw';
 
 /** Localized price label for a collection, e.g. "€65 per tafel" / "Inbegrepen" (live prices). */
 export function decorationPriceLabel(
@@ -157,7 +159,7 @@ function DecorationSelector({ selection, onSelect, header, groupKey, otherSelect
                     alt={name}
                     fill
                     className="object-cover"
-                    sizes="(min-width: 1024px) 30vw, (min-width: 640px) 50vw, 100vw"
+                    sizes={DECORATION_SIZES}
                   />
                 </button>
 

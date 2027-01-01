@@ -25,7 +25,7 @@ export default function IftarSection() {
           alt=""
           width={496}
           height={821}
-          unoptimized
+          sizes="(min-width: 768px) 29vw, 40vw"
           className="pointer-events-none absolute bottom-0 left-0 h-auto max-h-full w-[40%] md:w-[48.77%] max-lg:[mask-image:linear-gradient(transparent,black_6%)]"
         />
 
@@ -53,7 +53,7 @@ export default function IftarSection() {
           src="/images/iftar/tea-service.webp"
           alt={teaAlt[lang]}
           fill
-          unoptimized
+          sizes="(min-width: 768px) 50vw, 100vw"
           className="object-cover object-[50%_35%] md:object-center"
         />
       </div>

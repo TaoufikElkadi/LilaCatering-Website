@@ -4,6 +4,7 @@ import { useRef, useEffect, useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Volume2, VolumeX } from 'lucide-react';
+import imageLoader from '@/lib/image-loader';
 import { useLanguage } from './LanguageProvider';
 
 // Inline, language-aware micro-copy for the hero / reservation bar.
@@ -26,6 +27,7 @@ const L = {
 } as const;
 
 const MUSIC_VOLUME = 0.45;
+const POSTER = '/hero-reel-poster-v2.jpg';
 
 /**
  * True when the visitor has asked for less data, or is on a radio too slow to
@@ -106,20 +108,9 @@ export default function Hero() {
         window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       return;
     }
-    // The reel is ~6 MB. On Save-Data or a slow radio the poster alone is the
-    // better hero, so the video simply never starts downloading.
-    if (prefersLightData()) return;
-    const start = () => setEnableVideo(true);
-    const ric = (window as unknown as {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    });
-    if (typeof ric.requestIdleCallback === 'function') {
-      const id = ric.requestIdleCallback(start, { timeout: 1500 });
-      return () => ric.cancelIdleCallback?.(id);
-    }
-    const id = window.setTimeout(start, 300);
-    return () => window.clearTimeout(id);
+    // On Save-Data or a slow radio the poster alone is the better hero, so the
+    // video never starts downloading. Everyone else gets it straight away.
+    if (!prefersLightData()) setEnableVideo(true);
   }, []);
 
   useEffect(() => {
@@ -202,15 +193,18 @@ export default function Hero() {
   const eventOptions = L.eventOptions[lang];
 
   return (
-    <section data-hero className="relative h-[92svh] min-h-[480px] lg:h-[118vh] lg:min-h-[780px] w-full overflow-hidden bg-[#ebe6dc] sm:bg-black text-white">
+    // Whole pixels on phones: with a fraction Chrome counts the film as a larger
+    // picture than the poster and reports the page's main image (LCP) seconds late.
+    <section data-hero className="relative h-[92svh] max-lg:h-[round(down,92svh,1px)] min-h-[480px] lg:h-[118vh] lg:min-h-[780px] w-full overflow-hidden bg-[#ebe6dc] sm:bg-black text-white">
       {/* The hero ends with a hard edge on the next section. */}
       <div className="absolute inset-0 bg-black">
         <Image
-          src="/hero-reel-poster.jpg"
+          src={POSTER}
           alt=""
           aria-hidden="true"
           fill
           priority
+          fetchPriority="high"
           sizes="(max-width: 639px) 160vw, 100vw"
           quality={70}
           className="object-cover"
@@ -221,19 +215,20 @@ export default function Hero() {
             className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
               isVideoLoaded ? 'opacity-100' : 'opacity-0'
             }`}
-            poster="/hero-reel-poster.jpg"
+            // The file the image above has already loaded, so it costs nothing extra.
+            poster={imageLoader({ src: POSTER, width: 1920 })}
             autoPlay
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="auto"
             disablePictureInPicture
             controls={false}
             style={{ pointerEvents: 'none' }}
           >
-            {/* Lila's own reel. AV1 first (smaller), H.264 for Safari/older devices. */}
-            <source src="/hero-reel-v2.webm" type='video/webm; codecs="av01.0.05M.08"' />
-            <source src="/hero-reel-v2.mp4" type="video/mp4" />
+            {/* Lila's own reel in the best quality we have (no second compression).
+                It opens on the hall with the round table, the same frame as the poster. */}
+            <source src="/hero-reel-v3.mp4" type="video/mp4" />
           </video>
         )}
         {/* No overall tint — only soft top/bottom gradients so the nav, tagline
@@ -287,7 +282,7 @@ export default function Hero() {
             width={937}
             height={1016}
             priority
-            sizes="(max-width: 1023px) 220px, 300px"
+            sizes="(max-width: 1023px) clamp(128px, 23svh, 220px), 300px"
             className="w-[clamp(128px,23svh,220px)] lg:w-[300px] h-auto drop-shadow-[0_10px_34px_rgba(0,0,0,0.5)]"
           />
         </motion.div>

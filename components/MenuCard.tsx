@@ -11,6 +11,14 @@ import { formatEuro, withLivePrice } from '@/lib/pricing';
 import { usePrices } from './PricesProvider';
 
 // Shared warm beige/cream blur-up placeholder (tiny 10px JPEG) for smooth loading.
+// Width of the photo on screen, per card layout (appetizers show a square
+// beside the text from 640px up). Also used to preload the next step.
+const PHONE_SIZES = '(max-width: 639px) calc(100vw - 34px)';
+export const menuCardSizes = (category: string) =>
+  category === 'appetizer'
+    ? `${PHONE_SIZES}, (max-width: 1023px) 60vw, (max-width: 1279px) 39vw, 30vw`
+    : `${PHONE_SIZES}, (max-width: 1023px) 92vw, 36vw`;
+
 const BLUR_DATA_URL =
   'data:image/jpeg;base64,/9j/2wBDABQODxIPDRQSEBIXFRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZTfHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAKAAoDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAgP/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwChARN//9k=';
 
@@ -119,7 +127,7 @@ const MenuCard = memo(function MenuCard({ item: baseItem, isSelected, onSelect, 
             alt={item.name}
             fill
             className="object-cover transition-transform duration-[1300ms] ease-out group-hover:scale-[1.05]"
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 45vw"
+            sizes={menuCardSizes(item.category)}
             quality={82}
             loading="lazy"
             placeholder="blur"

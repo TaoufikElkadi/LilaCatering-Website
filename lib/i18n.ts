@@ -1,4 +1,4 @@
-import type { Lang } from '@/utils/translations';
+import type { Lang } from '@/utils/translate';
 
 export const DEFAULT_LANG: Lang = 'nl';
 

@@ -26,7 +26,8 @@ const VARIANTS: Record<ZelligeVariant, { outline: string; ring?: string; tiles: 
 /**
  * The loading screen's zellige star (same tiles, same assemble/hold/rebuild
  * loop, same keyframes in globals.css), for use on the page. The animation
- * starts when the star scrolls into view; `still` shows it finished, without
+ * starts when the star scrolls into view and pauses while it is off screen
+ * (SVG parts animate on the main thread, every frame); `still` shows it finished, without
  * animation. Variants draw the same tiles in other frames (footer).
  */
 export default function ZelligeStar({
@@ -40,10 +41,12 @@ export default function ZelligeStar({
 }) {
   const ref = useRef<SVGSVGElement>(null);
   const inView = useInView(ref, { once: true, margin: '-60px' });
+  const near = useInView(ref, { margin: '120px' });
   const v = VARIANTS[variant];
   // Hollow frames show the background through the outline (no cream fill).
   const fill = v.hollow ? { fill: 'none' } : undefined;
-  const state = still ? ' is-still' : inView ? ' is-playing' : '';
+  const paused = near ? '' : ' [&>*]:![animation-play-state:paused]';
+  const state = still ? ' is-still' : inView ? ` is-playing${paused}` : '';
 
   return (
     <svg ref={ref} className={`zellige-star${state} ${className}`} viewBox={v.viewBox} aria-hidden="true">

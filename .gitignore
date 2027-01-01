@@ -37,6 +37,7 @@ yarn-error.log*
 next-env.d.ts
 
 .image-backup/
+/public/_img/
 .next-verify/
 .gstack/
 

@@ -238,6 +238,7 @@ export default function Navigation() {
                 alt="Lila Catering"
                 width={104}
                 height={187}
+                sizes="(min-width: 1024px) 46px, (min-width: 640px) 23px, 20px"
                 priority
                 className="h-9 w-auto sm:h-10 lg:h-[82px]"
               />

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Playfair } from "next/font/google";
+import localFont from "next/font/local";
+import "./fonts.css";
 import "./globals.css";
 import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
@@ -19,12 +20,25 @@ import { getSiteUrl } from "@/lib/site";
 // the high-contrast display forms for headlines and sturdier text forms for
 // body copy and small caps labels automatically, so a single family covers
 // every role.
-const playfair = Playfair({
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-  axes: ["opsz"],
+//
+// Only the characters the site uses are preloaded (79 KB); app/fonts.css holds
+// the other faces of this family.
+const playfair = localFont({
+  src: "./fonts/playfair-core.woff2",
+  weight: "300 900",
+  style: "normal",
   display: "swap",
   variable: "--font-site",
+  adjustFontFallback: false,
+  fallback: ["'Playfair Fallback'"],
+  declarations: [
+    { prop: "font-family", value: "Playfair" },
+    {
+      prop: "unicode-range",
+      value:
+        "U+0020-007E, U+00A0, U+00A9, U+00AB, U+00AE, U+00B0, U+00B2, U+00B7, U+00BB, U+00BD, U+00C0, U+00C2, U+00C4, U+00C6-00CB, U+00CE-00CF, U+00D4, U+00D6-00D7, U+00D9, U+00DB-00DC, U+00DF-00E2, U+00E4, U+00E6-00EB, U+00ED-00EF, U+00F1, U+00F3-00F4, U+00F6, U+00F9-00FC, U+0152-0153, U+2013-2014, U+2018-2019, U+201C-201E, U+2022, U+2026, U+20AC, U+2212",
+    },
+  ],
 });
 
 async function getRequestLang(): Promise<Lang> {
@@ -45,9 +59,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const lang = await getRequestLang();
-  const comingSoon = (await headers()).get("x-coming-soon") === "1";
-  // /admin (set by middleware): bare page, no site chrome.
-  const admin = (await headers()).get("x-admin") === "1";
+  const h = await headers();
+  // No site chrome on the coming-soon page, on /admin, and when the middleware
+  // did not run (a missing file such as /x.js: only the not-found page shows).
+  const bare = h.get("x-coming-soon") === "1" || h.get("x-admin") === "1" || !h.get("x-lang");
   const site = getSiteUrl();
   const schemaOrg = {
     "@context": "https://schema.org",
@@ -85,7 +100,7 @@ export default async function RootLayout({
           // eslint-disable-next-line react/no-danger
           dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaOrg) }}
         />
-        {comingSoon || admin ? (
+        {bare ? (
           children
         ) : (
           <LanguageProvider initialLang={lang}>

@@ -3,13 +3,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from './LanguageProvider';
 import type { Slot } from '@/lib/booking';
-import { FlowMark, flow } from './flow/FlowKit';
+import { OFFICE_SCHEDULE } from '@/lib/booking';
+import { flow } from './flow/FlowKit';
+import MonthCalendar, { localeTag } from './flow/MonthCalendar';
 
 interface Props {
   offerteSummary: string;
 }
 
-const localeTag = (lang: string) => (lang === 'nl' ? 'nl-NL' : lang === 'fr' ? 'fr-FR' : 'en-US');
+const AVAILABLE_ON = {
+  nl: 'Afspraken op kantoor kunnen op {days}.',
+  en: 'Office appointments are possible on {days}.',
+  fr: 'Les rendez-vous au bureau sont possibles les {days}.',
+} as const;
+
+/** The office weekdays as text, e.g. "dinsdag en woensdag". */
+function officeDays(locale: string): string {
+  // 2024-01-07 was a Sunday (weekday 0).
+  const names = Object.keys(OFFICE_SCHEDULE).map((day) =>
+    new Date(2024, 0, 7 + Number(day)).toLocaleDateString(locale, { weekday: 'long' })
+  );
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
+}
 
 export default function AppointmentScheduler({ offerteSummary }: Props) {
   const { t, lang } = useLanguage();
@@ -114,26 +129,24 @@ return (
       <div className="space-y-8">
         <div>
           <p className={`border-b border-[#e2d6c0] pb-3 ${flow.heading}`}>{t('menuBuilder.booking.scheduler.pickDate')}</p>
-          {dates.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={selectedDate === d}
-              onClick={() => {
-                setSelectedDate(d);
-                setSelected(null);
-              }}
-              className={`flex min-h-[56px] w-full items-center justify-between gap-4 py-3 text-left text-[17px] leading-snug text-[#1f1f1f] transition-colors active:bg-[#efe6d6] ${flow.row} ${flow.focus}`}
-            >
-              <span className="first-letter:uppercase">{fmtDate(d)}</span>
-              <FlowMark on={selectedDate === d} />
-            </button>
-          ))}
+          <p className={`mb-4 mt-3 ${flow.meta}`}>{AVAILABLE_ON[lang].replace('{days}', officeDays(localeTag(lang)))}</p>
+          <MonthCalendar
+            selected={selectedDate}
+            min={dates[0]}
+            max={dates[dates.length - 1]}
+            markerId="appointment-date-selected"
+            onPick={(d) => {
+              setSelectedDate(d);
+              setSelected(null);
+            }}
+            dayState={(d) => (byDate.has(d) ? { highlight: true } : { disabled: true })}
+          />
         </div>
 
         {selectedDate && (
           <div ref={timeRef} className="scroll-mt-24">
-            <p className={`mb-3 ${flow.heading}`}>{t('menuBuilder.booking.scheduler.pickTime')}</p>
+            <p className={flow.heading}>{t('menuBuilder.booking.scheduler.pickTime')}</p>
+            <p className={`mb-3 mt-1 first-letter:uppercase ${flow.meta}`}>{fmtDate(selectedDate)}</p>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
               {(byDate.get(selectedDate) ?? []).map((s) => {
                 const on = selected?.startISO === s.startISO;

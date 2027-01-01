@@ -16,8 +16,8 @@ export const OFFICE_SCHEDULE: Record<number, { startHour: number; endHour: numbe
   3: { startHour: 17, endHour: 21 },
 };
 export const APPOINTMENT_DURATION_MIN = 60;
-/** How far ahead appointments can be booked. */
-export const BOOKING_WINDOW_DAYS = 56;
+/** How far ahead appointments can be booked (about six months). */
+export const BOOKING_WINDOW_DAYS = 183;
 /** Earliest an appointment may start, measured from "now". */
 export const BOOKING_LEAD_MS = 24 * 60 * 60 * 1000;
 

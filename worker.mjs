@@ -2,11 +2,37 @@
 // Workers static assets ignore Range requests, and Safari (iPhone) only plays
 // a video from a server that answers them with 206.
 import site from './.open-next/worker.js';
+import sizes from './lib/video-sizes.json';
 export * from './.open-next/worker.js';
 
 const VIDEO_CACHE = 'public,max-age=86400,stale-while-revalidate=604800';
 
-async function video(request, env) {
+/** Passes on bytes start..end only, without holding the whole film in memory. */
+function slice(body, start, end) {
+  const reader = body.getReader();
+  let at = 0;
+  return new ReadableStream({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return controller.close();
+        const from = Math.max(0, start - at);
+        const to = Math.min(value.length, end + 1 - at);
+        at += value.length;
+        if (to <= from) continue;
+        controller.enqueue(value.subarray(from, to));
+        if (at > end) {
+          controller.close();
+          await reader.cancel();
+        }
+        return;
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
+async function video(request, env, size) {
   const headers = new Headers(request.headers);
   headers.delete('range');
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') ?? '');
@@ -20,23 +46,23 @@ async function video(request, env) {
     return new Response(file.body, { status: 200, headers: out });
   }
 
-  const data = await file.arrayBuffer();
-  const size = data.byteLength;
   // "bytes=a-b", "bytes=a-" or "bytes=-n" (the last n bytes).
   const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
   const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
   if (start > end) {
+    await file.body?.cancel();
     return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
   }
+  const length = end - start + 1;
   out.set('Content-Range', `bytes ${start}-${end}/${size}`);
-  out.set('Content-Length', String(end - start + 1));
-  // A view, not a copy; a new Response also sets the right length.
-  return new Response(new Uint8Array(data, start, end - start + 1), { status: 206, headers: out });
+  out.set('Content-Length', String(length));
+  const body = length === size ? file.body : slice(file.body, start, end);
+  return new Response(body.pipeThrough(new FixedLengthStream(length)), { status: 206, headers: out });
 }
 
 export default {
   fetch(request, env, ctx) {
-    if (/^\/hero-reel-[^/]*\.mp4$/.test(new URL(request.url).pathname)) return video(request, env);
-    return site.fetch(request, env, ctx);
+    const size = sizes[new URL(request.url).pathname];
+    return size ? video(request, env, size) : site.fetch(request, env, ctx);
   },
 };

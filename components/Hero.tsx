@@ -27,7 +27,7 @@ const L = {
 } as const;
 
 const MUSIC_VOLUME = 0.45;
-const POSTER = '/hero-reel-poster-v2.jpg';
+const POSTER = '/hero-reel-poster-v4.jpg';
 
 /**
  * True when the visitor has asked for less data, or is on a radio too slow to
@@ -226,9 +226,11 @@ export default function Hero() {
             controls={false}
             style={{ pointerEvents: 'none' }}
           >
-            {/* Lila's own reel in the best quality we have (no second compression).
-                It opens on the hall with the round table, the same frame as the poster. */}
-            <source src="/hero-reel-v3.mp4" type="video/mp4" />
+            {/* Lila's own reel in full HD. It opens on the hall with the round table,
+                the same frame as the poster. AV1 first (smaller, same quality),
+                H.264 for browsers without it. */}
+            <source src="/hero-reel-v4-av1.mp4" type='video/mp4; codecs="av01.0.08M.10, mp4a.40.2"' />
+            <source src="/hero-reel-v4.mp4" type='video/mp4; codecs="avc1.640032, mp4a.40.2"' />
           </video>
         )}
         {/* No overall tint — only soft top/bottom gradients so the nav, tagline

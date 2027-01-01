@@ -5,7 +5,7 @@
 // The hash follows the content, so the files can be cached forever and a
 // replaced photo shows up at once. Runs before `next dev` and `next build`.
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -64,4 +64,11 @@ await Promise.all([...present].filter((name) => !wanted.has(name)).map((name) =>
 
 const json = `{\n${Object.entries(manifest).map(([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n')}\n}\n`;
 if ((await readFile(MANIFEST, 'utf8').catch(() => '')) !== json) await writeFile(MANIFEST, json);
+
+// Sizes of the hero films, which worker.mjs needs for partial responses.
+const films = (await readdir(PUBLIC)).filter((f) => /^hero-reel-.*\.mp4$/.test(f)).sort();
+const sizes = Object.fromEntries(await Promise.all(films.map(async (f) => [`/${f}`, (await stat(path.join(PUBLIC, f))).size])));
+const SIZES = path.resolve('lib/video-sizes.json');
+const sizesJson = `${JSON.stringify(sizes, null, 2)}\n`;
+if ((await readFile(SIZES, 'utf8').catch(() => '')) !== sizesJson) await writeFile(SIZES, sizesJson);
 console.log(`images: ${files.length} photos, ${wanted.size} files, ${total} new`);

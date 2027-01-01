@@ -162,11 +162,24 @@ function extractEvents(data: string): ParsedEvent[] {
   return out;
 }
 
-/** The office-timezone calendar dates (YYYY-MM-DD) an event covers. */
+/** A party that ends before this hour belongs to the evening before. */
+const NIGHT_ENDS_HOUR = 8;
+
+/**
+ * The office-timezone calendar dates (YYYY-MM-DD) an event takes up. A wedding
+ * from 18:00 to 01:00 only takes the day it starts; all-day events take every day.
+ */
 function datesSpanned(ev: ParsedEvent): string[] {
   const firstDate = todayInZone(OFFICE_TIMEZONE, new Date(ev.start));
   // DTEND is exclusive, so the last covered instant is end - 1ms.
-  const lastDate = todayInZone(OFFICE_TIMEZONE, new Date(Math.max(ev.end - 1, ev.start)));
+  let lastMs = Math.max(ev.end - 1, ev.start);
+  if (!ev.allDay) {
+    const hour = Number(
+      new Date(lastMs).toLocaleString('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: OFFICE_TIMEZONE })
+    );
+    if (hour < NIGHT_ENDS_HOUR) lastMs = Math.max(lastMs - 12 * 3600000, ev.start); // the evening before
+  }
+  const lastDate = todayInZone(OFFICE_TIMEZONE, new Date(lastMs));
   const out: string[] = [];
   let dateStr = firstDate;
   for (let guard = 0; guard < 500; guard++) {
